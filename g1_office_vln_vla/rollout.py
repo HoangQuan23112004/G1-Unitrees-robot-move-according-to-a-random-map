@@ -35,6 +35,7 @@ def job(a: dict) -> list:
     """Several episodes in one scene; returns their metrics."""
     import cv2
     cv2.setNumThreads(1)
+    from g1_office_vln_vla.language_ablation import reword
     from g1_office_vln_vla.runner import run_episode
     from g1_office_vln_vla.vla_policy.client import RemotePolicy
     k, tasks, video = a["scene"], a["tasks"], a["videos"] > 0
@@ -59,12 +60,14 @@ def job(a: dict) -> list:
         except RuntimeError as e:
             print("skipped:", e, flush=True)
             continue
+        ep = reword(ep, a["wording"])
         policy = a["policy"]
         if policy == "expert" and task != "route":
             policy = "modular"                                          # realizable teacher for exploration and ObjectNav
         path = str(Path(a["out"]) / f"{sim.scene_id}_{i}_{task}_{a['policy']}.mp4") if i < a["videos"] else None
-        rows.append(run_episode(sim, ep, policy, vla, a["steps"], a["perturb"], path, a["record"], i + a["ep_offset"], a["beta"],
-                                not a["no_cage"], a["seed"], use_map=not a["no_map"], loop_guard=not a["no_loop_guard"]))
+        m = run_episode(sim, ep, policy, vla, a["steps"], a["perturb"], path, a["record"], i + a["ep_offset"], a["beta"],
+                        not a["no_cage"], a["seed"], use_map=not a["no_map"], loop_guard=not a["no_loop_guard"])
+        rows.append(dict(m, wording=a["wording"]))
     sim.close()
     return rows
 
@@ -87,7 +90,23 @@ def report(args: dict, rows: list, failed: list) -> int:
     return int(bool(failed))
 
 
-def main() -> None:
+def run_jobs(jobs: list, workers: int) -> tuple:
+    """Run the jobs in parallel. Returns (rows, failed); a scene that crashes does not stop the others."""
+    rows, failed, t0, total = [], [], time.time(), sum(len(j["tasks"]) for j in jobs)
+    with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as ex:
+        futures = {ex.submit(job, j): j["scene"] for j in jobs}
+        for f in as_completed(futures):
+            try:
+                rows += f.result()
+            except Exception as e:
+                failed.append(dict(scene=futures[f], error=f"{type(e).__name__}: {e}"))
+                print(f"scene {futures[f]} failed: {type(e).__name__}: {e}", flush=True)
+            print(f"\r{len(rows)}/{total} episodes, {time.time() - t0:.0f}s", end="", flush=True)
+    print()
+    return rows, failed
+
+
+def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--backend", choices=["mujoco", "habitat"], default="mujoco")
     ap.add_argument("--data-dir", default="/content/habitat_data/replica_cad")
@@ -107,10 +126,21 @@ def main() -> None:
     ap.add_argument("--detector", choices=["oracle", "yolo"], default="oracle")
     ap.add_argument("--no-cage", action="store_true")
     ap.add_argument("--no-map", action="store_true")
+    ap.add_argument("--wording", choices=["full", "label_only", "lr_swapped"], default="full", help="change the instruction, see language_ablation.py")
     ap.add_argument("--no-loop-guard", action="store_true", help="let the policy turn back and forth as long as it likes")
     ap.add_argument("--videos", type=int, default=0, help="overview videos of the first N episodes of the first scene")
     ap.add_argument("--workers", type=int, default=max(1, min(8, os.cpu_count() or 1)), help="with --policy vla use about 16: more simulators fill the GPU batch")
     ap.add_argument("--out", default="runs/rollout")
+    return ap
+
+
+def defaults(**changes) -> dict:
+    """The options of one job without the command line."""
+    return dict(vars(parser().parse_args([])), **changes)
+
+
+def main() -> None:
+    ap = parser()
     a = ap.parse_args()
     n = -(-a.episodes // a.per_scene)
     if a.backend == "mujoco":
@@ -130,17 +160,7 @@ def main() -> None:
     for i, s in enumerate(scenes):
         m = min(a.per_scene, a.episodes - i * a.per_scene)
         jobs.append(dict(base, scene=s, seed=a.seed_offset + i, tasks=[a.tasks[(i * a.per_scene + j) % len(a.tasks)] for j in range(m)], videos=a.videos if i == 0 else 0))
-    rows, failed, t0 = [], [], time.time()
-    with ProcessPoolExecutor(a.workers, mp_context=get_context("spawn")) as ex:
-        futures = {ex.submit(job, j): j["scene"] for j in jobs}
-        for f in as_completed(futures):
-            try:
-                rows += f.result()
-            except Exception as e:
-                failed.append(dict(scene=futures[f], error=f"{type(e).__name__}: {e}"))
-                print(f"scene {futures[f]} failed: {type(e).__name__}: {e}", flush=True)
-            print(f"\r{len(rows)}/{a.episodes} episodes, {time.time() - t0:.0f}s", end="", flush=True)
-    print()
+    rows, failed = run_jobs(jobs, a.workers)
     if not rows:
         sys.exit("every scene failed")
     if len(rows) < a.episodes:

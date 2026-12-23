@@ -161,7 +161,8 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
     m = dict(scene=sim.scene_id, episode=ep_index, task=ep.task, policy=policy, instruction=ep.instruction, steps=step + 1, stopped=stopped, status=status,
              path_m=round(walked, 2), collisions=col, human_violations=int(human_viol), human_near_steps=int(human_near),
              min_human_m=round(float(min_human), 3), min_clearance_m=round(float(min_clear), 3),
-             coverage=round(coverage(sim, mapper), 4), cage=levels, invalid_actions=invalid, loop_breaks=forced, reobservations=nav.reobservations)
+             coverage=round(coverage(sim, mapper), 4), cage=levels, invalid_actions=invalid, loop_breaks=forced, reobservations=nav.reobservations,
+             end_pose=[round(float(v), 2) for v in obs.pose], trail=[[round(float(v), 2) for v in p] for p in trail[::4]])      # one point per second
     if ep.goal_points:
         ok = stopped and ne <= success_m and ep.in_goal_room(*obs.pose[:2])
         m.update(goal=ep.goal_label, ne_m=round(ne, 2), sr=float(ok), sr3=float(stopped and ne <= 3.0), osr=float(oracle <= success_m),

@@ -250,7 +250,9 @@ def _side(cross: float) -> str:
 def route_key(lay: OfficeLayout, path: List[XY]) -> Optional[tuple]:
     """What a description of this path tells: (turn, side of the door, number of the door, room type).
 
-    None if the text would not say which door to take. Two goals with the same key cannot be told apart by the instruction."""
+    None if the text would not say which door to take, or if nothing leads there. Two goals with the same key cannot be told apart by the instruction."""
+    if not path:
+        return None
     p = resample(path, 0.25)
     ids = [lay.room_at(*q) for q in p]
     start, end = ids[0], ids[-1]

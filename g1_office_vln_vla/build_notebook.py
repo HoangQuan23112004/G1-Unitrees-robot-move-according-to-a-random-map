@@ -346,19 +346,33 @@ EXPERIMENT_CELLS = [
 Chạy cả bốn nhóm: 47 giờ, ít hơn tổng các dòng vì mô hình gốc dùng chung. Giờ là ước tính từ nhật ký lần train trước. Mỗi seed là một bộ so sánh trọn vẹn, nên dừng sau seed bất kỳ vẫn dùng được kết quả.
 Chỉ dùng văn phòng, không có Habitat. Số bước train cố định trước, không chọn mô hình theo kết quả. Đo trên văn phòng test 4000–4099.
 Colab ngắt thì chạy lại từ đầu notebook: mô hình và phép đo đã xong nằm trên Drive và được bỏ qua; dữ liệu ảnh nằm trên ổ tạm nên phải thu lại.
+
+**Lượt đầu là chạy thử** (đã chọn sẵn ở mục 4): nhóm `dagger`, seed 0, kèm loraB đo trên cùng văn phòng. Khoảng 6,1 giờ L4, cộng khoảng 0,5 giờ cài đặt và mục 5.
+Quy ước ghi trước khi có kết quả nằm ở đầu file `vla_policy/experiments.py`: đã đưa số vào bài thì chạy cả seed 1 và 2 dù seed 0 cao hay thấp, và báo đủ mọi seed.
+
+**Notebook không tự trả GPU được.** Xong việc phải bấm **Runtime → Disconnect and delete runtime**, nếu không Colab vẫn trừ tiền.
 """),
     *[(k, c.replace("g1_language_eval", "g1_experiments").replace("mục 1-6: các lượt đã xong", "từ mục 1: các phần đã xong")) for k, c in LANGUAGE_CELLS[1:3]],
+    next((k, c.replace("#@title 4. Lấy loraB", "#@title 3. Lấy loraB")) for k, c in LANGUAGE_CELLS if "#@title 4." in c),
     (CODE, """
-#@title 3. Chọn nhóm và xem thời gian (chưa chạy gì)
-GROUPS = "map dagger"  #@param ["map", "labels", "dagger", "guard", "map dagger", "map labels dagger guard"] {allow-input: true}
+#@title 4. Chọn nhóm và xem thời gian (chưa chạy gì)
+GROUPS = "dagger"  #@param ["map", "labels", "dagger", "guard", "map dagger", "map labels dagger guard"] {allow-input: true}
 MAPS = "full no_labels none"  #@param ["full none", "full no_labels none", "full no_labels no_trail geometry none"] {allow-input: true}
-SEEDS = "0 1 2"  #@param {type:"string"}
+SEEDS = "0"  #@param {type:"string"}
 OFFICE_VERSION = 2  #@param [1, 2] {type:"raw"}
-EXP = f"python -m g1_office_vln_vla.vla_policy.experiments --groups {GROUPS} --maps {MAPS} --seeds {SEEDS} --office-version {OFFICE_VERSION} --runs $RUNS"
+CMD = f"python -m g1_office_vln_vla.vla_policy.experiments --groups {GROUPS} --maps {MAPS} --seeds {SEEDS} --office-version {OFFICE_VERSION} --baseline {LORA}"
+EXP = CMD + " --runs $RUNS"
 sh(EXP + " --list")
 """),
     (CODE, """
-#@title 4. Chạy (ở nền, nên mất kết nối trình duyệt không làm dừng)
+#@title 5. Chạy thử mọi bước với lượng rất nhỏ, trên văn phòng val (khoảng 20 phút): hỏng thì dừng ở đây
+sh(CMD + " --quick --runs /content/quick")
+left = subprocess.run(["bash", "-c", CMD + " --quick --runs /content/quick --list"], cwd="/content", capture_output=True, text=True).stdout
+assert left.split()[0] == "0.0", "Chạy lại vẫn còn việc:\\n" + left
+sh("du -sh /content/data_quick /content/quick; df -h /content | tail -1")
+"""),
+    (CODE, """
+#@title 6. Chạy thật (ở nền, nên mất kết nối trình duyệt không làm dừng)
 log = RUNS / "log_experiments.txt"
 assert subprocess.run(["pgrep", "-f", "vla_policy.experiments"], capture_output=True).returncode, "Lượt trước vẫn đang chạy: xem log_experiments.txt"
 job = subprocess.Popen(["bash", "-c", f"exec {EXP} >> {log} 2>&1"], cwd="/content", start_new_session=True)
@@ -366,11 +380,14 @@ while job.poll() is None:
     time.sleep(60)
     print("\\r" + time.strftime("%H:%M ") + log.read_text().strip().split("\\n")[-1][:150], end="", flush=True)
 print("\\n" + log.read_text()[-4000:])
-assert job.returncode == 0, "Có phần bị hỏng: xem dòng cuối ở trên"
+print("\\n" + "#" * 78 + "\\n##  ĐÃ DỪNG. GPU VẪN ĐANG TÍNH TIỀN: bấm Runtime > Disconnect and delete runtime  ##\\n" + "#" * 78)
+assert job.returncode == 0, "Có phần bị hỏng: xem các dòng ở trên, rồi chạy lại mục này"
 """),
     (CODE, """
-#@title 5. Báo cáo (chạy được bất cứ lúc nào, kể cả khi chưa xong)
+#@title 7. Báo cáo (chạy được bất cứ lúc nào, kể cả khi chưa xong) và chỗ robot dừng khi hỏng
 sh(EXP + " --report")
+sh("for f in $RUNS/eval_*/metrics_mujoco_test_vla.json; do python -m g1_office_vln_vla.failures $f; done")
+print("\\nXong việc: bấm Runtime > Disconnect and delete runtime để ngừng tính tiền.")
 """),
 ]
 NOTEBOOKS = {NOTEBOOK: CELLS, LANGUAGE_NOTEBOOK: LANGUAGE_CELLS, EXPERIMENTS_NOTEBOOK: EXPERIMENT_CELLS}

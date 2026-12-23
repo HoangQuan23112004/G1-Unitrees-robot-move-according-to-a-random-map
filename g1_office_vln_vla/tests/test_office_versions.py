@@ -58,3 +58,8 @@ def test_the_expert_does_not_stop_behind_the_wall(episodes):
                 checked += 1
                 break
     assert checked >= 2
+
+
+def test_an_object_that_cannot_be_reached_does_not_stop_the_generator(episodes):
+    """Some training offices have a copy of the goal without a way to it; drawing their episodes crashed."""
+    assert route_key(episodes[0][0], []) is None

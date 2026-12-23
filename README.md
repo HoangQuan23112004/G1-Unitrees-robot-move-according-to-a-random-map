@@ -23,9 +23,10 @@ Dự án còn có một bộ điều hướng mô-đun dùng luật viết sẵn
 | Cách lái | Văn phòng SR | CR | Habitat SR | CR |
 |---|---|---|---|---|
 | VLA (Qwen3-VL-4B + LoRA) | 69% | 7% | 88% | 21% |
-| Bộ điều hướng mô-đun | **84%** | 2% | **96%** | 4% |
+| Bộ điều hướng mô-đun, bản v3 | **91%** | 2% | chưa đo | |
+| Bộ điều hướng mô-đun, trước v3 | 84% | 2% | **96%** | 4% |
 
-VLA chưa vượt bộ mô-đun. Sai số khoảng ±7–10 điểm. Phép thử tắt từng phần, bài học khi train và các giới hạn nằm trong [README của package](g1_office_vln_vla/README.md).
+Số liệu VLA và Habitat đo bằng mã trước v3; bản v3 mới chỉ đo được bộ mô-đun ở văn phòng. VLA chưa vượt bộ mô-đun. Sai số khoảng ±7–10 điểm. Phép thử tắt từng phần, bài học khi train và các giới hạn nằm trong [README của package](g1_office_vln_vla/README.md).
 
 ## Cài đặt
 
@@ -37,7 +38,7 @@ cd G1-Unitrees-robot-move-according-to-a-random-map
 
 python -m venv .venv
 .venv\Scripts\activate
-pip install mujoco numpy scipy opencv-python-headless imageio-ffmpeg
+pip install -e .[dev]
 ```
 
 Tải mô hình robot G1 của Unitree vào thư mục gốc của repo:
@@ -52,8 +53,8 @@ git -C unitree_mujoco sparse-checkout set unitree_robots/g1
 Chạy từ thư mục gốc của repo:
 
 ```bash
-# 14 test, khoảng 45 giây
-python -m g1_office_vln_vla.test_v2
+# Toàn bộ test, chạy song song
+python -m pytest -n 4
 
 # Demo trên trình duyệt: bấm vào bản đồ để chọn đích, thả thêm vật cản
 python -m g1_office_vln_vla.live_demo --seed 1000
@@ -77,9 +78,11 @@ Trọng số LoRA đã train không có trong repo vì vượt giới hạn 100 
 | `g1_office_vln_vla/sim/` | Hai trình mô phỏng và bộ sinh văn phòng ngẫu nhiên |
 | `g1_office_vln_vla/perception/` | Bản đồ, bộ nhớ vật thể |
 | `g1_office_vln_vla/vla_policy/` | Prompt, train và phục vụ VLA |
-| `g1_office_vln_vla/vln_planner/` | Bộ điều hướng mô-đun và expert gán nhãn |
+| `g1_office_vln_vla/vln_planner/` | Đọc câu chỉ dẫn, bộ điều hướng mô-đun và expert gán nhãn |
 | `g1_office_vln_vla/safety/` | Lớp an toàn |
 | `g1_office_vln_vla/results/` | Số liệu, log và video |
+| `g1_office_vln_vla/tests/` | Test |
+| `g1_office_vln_vla/baselines/v1/` | Bản đầu tiên, giữ để so sánh |
 
 ## Nguồn sử dụng
 

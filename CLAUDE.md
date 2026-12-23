@@ -65,6 +65,8 @@ Các `__init__.py` không export gì, trừ `embodiment`, `sim` và `visualizati
 ## Trạng thái (23/12/2026)
 
 - Mô hình tốt nhất: `checkpoints/loraB` (đã giải nén). `g1_lora0.tgz` và `g1_loraA.tgz` là các vòng trước.
-- Test: VLA đạt SR 69% ở văn phòng và 88% ở Habitat; bộ mô-đun đạt 84% và 96%. VLA **chưa** vượt bộ mô-đun.
+- Test: VLA đạt SR 69% ở văn phòng và 88% ở Habitat (mã trước v3); bộ mô-đun v3 đạt 91% ở văn phòng, trước v3 là 84% và 96%. VLA **chưa** vượt bộ mô-đun.
+- Bản v3 đổi bộ nhớ vật thể và dấu va chạm, nên nhãn vẽ trên ảnh bản đồ khác đi so với lúc train LoRA (định dạng ảnh và prompt không đổi). Cần đo lại VLA và Habitat trên Colab.
+- Lỗi đã biết: `make_episode` tính đích xuyên tường, khoảng 15% câu văn phòng nêu sai phòng. Sửa cùng lần train lại tiếp theo, trên Colab.
 - `results/colab/` giữ script (`chain*.py`), log và số liệu gốc của lần train này. `colab_g1_vln_v2.ipynb` viết lại theo quy trình đó nhưng chưa được chạy trọn từ đầu tới cuối.
 - Chưa làm: đo với câu chỉ dẫn do người viết, chạy thử `yolo_detector.py`, bộ điều khiển thăng bằng, robot thật.

@@ -1,6 +1,6 @@
 # Spec: G1 VLN, bản nâng cấp v3
 
-Trạng thái: **chờ duyệt** (23/12/2026). Chưa có dòng mã nào của dự án bị sửa.
+Trạng thái: **đã làm xong** (23/12/2026), trừ các mục nêu ở "Kết quả".
 
 ## Mục tiêu
 
@@ -29,6 +29,18 @@ Bộ mô-đun, tập val, 30 văn phòng (seed 900–929), 1 người đi lại:
 | 9 | Cảnh bị lỗi bị loại khỏi trung bình; file số liệu không ghi lại và lệnh vẫn báo thành công | `rollout.py: main` |
 | 10 | `CageReport.certified` luôn là `True`, kể cả khi không tìm được lệnh an toàn | `cage.py: command`, nhánh "boxed in" |
 | 11 | Không có file khai báo thư viện; `__init__.py` của các package con vẫn export mã v1 | |
+
+## Kết quả
+
+| Tiêu chí | Kết quả |
+|---|---|
+| 1. Test | 63 test đạt |
+| 2. Val: CR ≤ 5%, SR không giảm | CR 4%, SR 74% → 86%. CR trước khi sửa cũng là 4% khi đo đủ 100 lượt (10% là số của 30 lượt đầu) |
+| 3. SR tăng ≥ 5 điểm | +12 ± 4 trên val, +9 ± 5 trên test |
+| 4. Câu viết tay giữ lại | đích, hướng rẽ, phía cửa đều 20/20; tên phòng 19/20, đã sửa câu sai |
+| 5–7 | đạt |
+
+Chưa làm được: phát hiện 3 mới xong một nửa (đọc được số thứ tự cửa, bộ điều hướng chưa dùng). Phát hiện 4 đã thử và bỏ vì không có lợi. Chi tiết trong README của package.
 
 ## Phạm vi
 

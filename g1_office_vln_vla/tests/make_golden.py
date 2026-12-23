@@ -1,4 +1,7 @@
-"""Writes the reference prompt and map image. Run it only together with a retrained LoRA:  python -m g1_office_vln_vla.tests.make_golden"""
+"""Writes the reference prompt and map image. Run it only together with a retrained LoRA:  python -m g1_office_vln_vla.tests.make_golden
+
+OpenCV 5 draws the object names with another font than OpenCV 4, so there is one set of images for each. The published LoRA
+was trained and evaluated on Colab with OpenCV 4: run the VLA only there."""
 
 from __future__ import annotations
 
@@ -15,6 +18,7 @@ from g1_office_vln_vla.vla_policy.pixel_goal import build_messages
 from g1_office_vln_vla.visualization.render import render_bev
 
 GOLDEN = Path(__file__).with_name("golden")
+CV = "cv" + cv2.__version__.split(".")[0]
 
 
 def made_up_scene():
@@ -46,8 +50,8 @@ def policy_inputs():
 def main() -> None:
     GOLDEN.mkdir(exist_ok=True)
     bev, flipped, prompt = policy_inputs()
-    cv2.imwrite(str(GOLDEN / "bev.png"), bev[..., ::-1])
-    cv2.imwrite(str(GOLDEN / "bev_flip.png"), flipped[..., ::-1])
+    cv2.imwrite(str(GOLDEN / f"bev_{CV}.png"), bev[..., ::-1])
+    cv2.imwrite(str(GOLDEN / f"bev_flip_{CV}.png"), flipped[..., ::-1])
     (GOLDEN / "prompt.json").write_text(json.dumps(prompt, indent=1), encoding="utf-8")
 
 

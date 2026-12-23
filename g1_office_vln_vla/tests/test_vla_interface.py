@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from g1_office_vln_vla.tests.helpers import CAM, box_depth
-from g1_office_vln_vla.tests.make_golden import GOLDEN, made_up_scene, policy_inputs
+from g1_office_vln_vla.tests.make_golden import CV, GOLDEN, made_up_scene, policy_inputs
 from g1_office_vln_vla.visualization.render import MAP_PARTS, render_bev
 from g1_office_vln_vla.vla_policy import pixel_goal as pg
 from g1_office_vln_vla.vln_planner.modular import Decision
@@ -44,10 +44,10 @@ def test_policy_inputs_have_not_changed():
     """The trained LoRA only fits the prompt and map image it was trained on. If this fails on purpose, retrain, then run make_golden."""
     bev, flipped, prompt = policy_inputs()
     assert prompt == json.loads((GOLDEN / "prompt.json").read_text(encoding="utf-8"))
-    for img, name in ((bev, "bev.png"), (flipped, "bev_flip.png")):
+    for img, name in ((bev, f"bev_{CV}.png"), (flipped, f"bev_flip_{CV}.png")):
         ref = cv2.imread(str(GOLDEN / name))[..., ::-1]
         assert img.shape == ref.shape
-        assert (np.abs(img.astype(int) - ref).max(-1) > 40).mean() < 0.002, name      # text smoothing differs a little between OpenCV versions
+        assert (np.abs(img.astype(int) - ref).max(-1) > 40).mean() < 0.002, name
 
 
 @pytest.mark.parametrize("part, colour", [("geometry", (240, 242, 244)), ("trail", (30, 110, 240)), ("labels", (0, 130, 70))])

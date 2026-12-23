@@ -262,6 +262,7 @@ print("Kết quả lưu tại:", RUNS)
 %%PACKAGE%%
 sh("pip install -q mujoco peft bitsandbytes accelerate imageio-ffmpeg pytest pytest-xdist && pip install -q -U 'transformers>=4.57'")
 sh("test -d unitree_mujoco || (git clone -q --depth 1 --filter=blob:none --sparse https://github.com/unitreerobotics/unitree_mujoco && cd unitree_mujoco && git sparse-checkout set unitree_robots/g1)")
+sh("python -c 'import cv2; assert cv2.__version__[0] == \\"4\\", cv2.__version__'")      # OpenCV 5 vẽ tên vật bằng phông khác lúc train LoRA
 sh("python -m pytest -q -n 4 g1_office_vln_vla/tests")
 """),
     next((k, c.replace("#@title 3. Cài Habitat-Sim + ReplicaCAD (cảnh quang thực)", "#@title 3a. Cài Habitat-Sim + ReplicaCAD")) for k, c in CELLS if "#@title 3." in c),

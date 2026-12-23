@@ -47,7 +47,7 @@ def goal_distance(ep: VLNEpisode, xy) -> float:
 def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Policy] = None, max_steps: int = 400, perturb: float = 0.0, video: Optional[str] = None,
                 record_dir: Optional[str] = None, ep_index: int = 0, beta: float = 0.0, use_cage: bool = True, seed: int = 0,
                 success_m: float = 1.0, frame_every: int = 1, use_map: bool = True, loop_guard: bool = True,
-                map_parts: Sequence[str] = MAP_PARTS, barrier: str = "hard") -> Dict:
+                map_parts: Sequence[str] = MAP_PARTS, barrier: str = "hard", old_labels: bool = False) -> Dict:
     """policy: "modular" (zero-shot, v3), "follower" (the same, but it really follows the route in the text),
     "expert" (privileged teacher) or "vla".
 
@@ -94,7 +94,7 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
                 teacher = nav.decide(pose, "stuck" if blocked else "")
             if policy != "vla":
                 decision = nav.decide(pose, "stuck" if blocked else "") if policy in ("modular", "follower") and expert and record_dir else teacher
-            label = decision_to_label(teacher, pose, obs.depth, cam) if record_dir else None
+            label = decision_to_label(teacher, pose, obs.depth, cam, old=old_labels) if record_dir else None
             if policy == "vla" or record_dir:
                 flipped = policy_map(pose, True) if record_dir else None
                 msgs = rec.prompt(step, obs.rgb, policy_map(pose), ep.instruction, path_length(trail), action, blocked, flipped)

@@ -69,11 +69,12 @@ def main() -> None:
     ap.add_argument("--max-minutes", type=float, default=0, help="stop early and save (0 = no limit)")
     ap.add_argument("--max-steps", type=int, default=0)
     ap.add_argument("--save-every", type=int, default=200, help="steps between checkpoints of the adapter (Colab can disconnect)")
+    ap.add_argument("--seed", type=int, default=0, help="initial LoRA weights, order of the samples, mirroring")
     ap.add_argument("--no-4bit", action="store_true")
     ap.add_argument("--free-layers", type=int, default=10, help="decoder layers kept without checkpointing (10 fits 24 GB at batch 8)")
     ap.add_argument("--no-checkpointing", action="store_true", help="faster, needs more memory")
     a = ap.parse_args()
-    random.seed(0); torch.manual_seed(0)
+    random.seed(a.seed); torch.manual_seed(a.seed)
 
     data = read(a.data)
     assert data, f"no samples match {a.data}"
@@ -153,7 +154,8 @@ def main() -> None:
             break
     out = Path(a.out)
     model.save_pretrained(out)
-    info = dict(model=a.model, samples=len(data), classes=dict(count), steps=len(log), loss_first=log[0], loss_last=sum(log[-10:]) / len(log[-10:]))
+    info = dict(model=a.model, seed=a.seed, init=a.init, data=a.data,
+                samples=len(data), classes=dict(count), steps=len(log), loss_first=log[0], loss_last=sum(log[-10:]) / len(log[-10:]))
     if torch.cuda.is_available():
         info["peak_gb"] = round(torch.cuda.max_memory_allocated() / 2 ** 30, 2)
     val = read(a.val)

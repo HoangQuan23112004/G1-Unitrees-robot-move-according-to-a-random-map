@@ -42,8 +42,10 @@ def parse_action(text: str) -> Optional[Tuple]:
     return ("STOP",)
 
 
-def decision_to_label(decision, pose, depth: np.ndarray, camera, max_m: float = 4.0, min_m: float = 0.45) -> str:
-    """Expert decision -> action text. GOAL is the farthest path point that is visible and not occluded."""
+def decision_to_label(decision, pose, depth: np.ndarray, camera, max_m: float = 4.0, min_m: float = 0.45, old: bool = False) -> str:
+    """Expert decision -> action text. GOAL is the farthest path point that is visible and not occluded.
+
+    old=True gives the faulty labels of the first training round, for the experiment that measures what the correction is worth."""
     if decision.kind == "STOP":
         return "STOP()"
     if decision.kind == "TURN":
@@ -55,7 +57,7 @@ def decision_to_label(decision, pose, depth: np.ndarray, camera, max_m: float = 
     best = None
     for i in np.nonzero(inside)[0]:
         z = depth[max(0, int(v[i]) - 3):int(v[i]) + 4, max(0, int(u[i]) - 6):int(u[i]) + 7].min()      # stay clear of door edges
-        if np.isfinite(z) and z < d[i] - 0.10 - 4.0 * d[i] ** 2 / (camera.height * camera.f):      # the patch itself spans that much floor depth
+        if np.isfinite(z) and z < d[i] - (0.25 if old else 0.10 + 4.0 * d[i] ** 2 / (camera.height * camera.f)):      # the patch itself spans that much floor depth
             if best is not None:
                 break                                   # the route has gone behind something
             continue
@@ -63,7 +65,7 @@ def decision_to_label(decision, pose, depth: np.ndarray, camera, max_m: float = 
     if best is None:
         ahead = pts[min(len(pts) - 1, max(1, int(np.searchsorted(s, 0.9))))]
         err = wrap(np.arctan2(ahead[1] - pose[1], ahead[0] - pose[0]) - pose[2])
-        if abs(err) > np.radians(30):
+        if old or abs(err) > np.radians(30):
             return _turn(err)
         # Facing the route, but its next metre is below the image (blind zone) or hidden: walk to the nearest visible floor
         # that way. Answering with a turn here made the teacher swing left-right forever about 1.3 m before every goal.

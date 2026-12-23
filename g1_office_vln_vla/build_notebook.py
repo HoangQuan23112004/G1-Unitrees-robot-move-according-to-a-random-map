@@ -2,6 +2,7 @@
 
   colab_g1_vln_v2.ipynb          data, training, DAgger, evaluation
   colab_g1_language_eval.ipynb   does the trained LoRA use the instruction? (no training)
+  colab_g1_experiments.ipynb     what each part of the training recipe is worth, several seeds (vla_policy/experiments.py)
 
     python -m g1_office_vln_vla.build_notebook
 """
@@ -21,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 NOTEBOOK = ROOT / "colab_g1_vln_v2.ipynb"
 LANGUAGE_NOTEBOOK = ROOT / "colab_g1_language_eval.ipynb"
+EXPERIMENTS_NOTEBOOK = ROOT / "colab_g1_experiments.ipynb"
 SKIP = {"__pycache__", "results", "runs"}
 
 
@@ -330,7 +332,48 @@ from google.colab import files
 files.download("/content/g1_language_eval.tgz")
 """),
 ]
-NOTEBOOKS = {NOTEBOOK: CELLS, LANGUAGE_NOTEBOOK: LANGUAGE_CELLS}
+EXPERIMENT_CELLS = [
+    (MD, """
+# Từng phần của quy trình huấn luyện đáng giá bao nhiêu? Nhiều seed
+
+| Nhóm | Câu hỏi | Giờ L4 nếu chạy riêng, 3 seed |
+|---|---|---|
+| `map` | Mô hình được **train riêng** cho từng kiểu ảnh bản đồ: đủ, bỏ tên vật, bỏ vết đường, chỉ tường, không bản đồ | 28 (3 kiểu: 17) |
+| `labels` | Cùng lượt lái, nhãn lỗi của vòng đầu và nhãn đã sửa | 11 |
+| `dagger` | Train tiếp với dữ liệu DAgger và train tiếp cùng số bước không có nó; kèm ba loại câu | 17 |
+| `guard` | Cùng mô hình, tắt chống quay vòng | 7 |
+
+Chạy cả bốn nhóm: 47 giờ, ít hơn tổng các dòng vì mô hình gốc dùng chung. Giờ là ước tính từ nhật ký lần train trước. Mỗi seed là một bộ so sánh trọn vẹn, nên dừng sau seed bất kỳ vẫn dùng được kết quả.
+Chỉ dùng văn phòng, không có Habitat. Số bước train cố định trước, không chọn mô hình theo kết quả. Đo trên văn phòng test 4000–4099.
+Colab ngắt thì chạy lại từ đầu notebook: mô hình và phép đo đã xong nằm trên Drive và được bỏ qua; dữ liệu ảnh nằm trên ổ tạm nên phải thu lại.
+"""),
+    *[(k, c.replace("g1_language_eval", "g1_experiments").replace("mục 1-6: các lượt đã xong", "từ mục 1: các phần đã xong")) for k, c in LANGUAGE_CELLS[1:3]],
+    (CODE, """
+#@title 3. Chọn nhóm và xem thời gian (chưa chạy gì)
+GROUPS = "map dagger"  #@param ["map", "labels", "dagger", "guard", "map dagger", "map labels dagger guard"] {allow-input: true}
+MAPS = "full no_labels none"  #@param ["full none", "full no_labels none", "full no_labels no_trail geometry none"] {allow-input: true}
+SEEDS = "0 1 2"  #@param {type:"string"}
+OFFICE_VERSION = 2  #@param [1, 2] {type:"raw"}
+EXP = f"python -m g1_office_vln_vla.vla_policy.experiments --groups {GROUPS} --maps {MAPS} --seeds {SEEDS} --office-version {OFFICE_VERSION} --runs $RUNS"
+sh(EXP + " --list")
+"""),
+    (CODE, """
+#@title 4. Chạy (ở nền, nên mất kết nối trình duyệt không làm dừng)
+log = RUNS / "log_experiments.txt"
+assert subprocess.run(["pgrep", "-f", "vla_policy.experiments"], capture_output=True).returncode, "Lượt trước vẫn đang chạy: xem log_experiments.txt"
+job = subprocess.Popen(["bash", "-c", f"exec {EXP} >> {log} 2>&1"], cwd="/content", start_new_session=True)
+while job.poll() is None:
+    time.sleep(60)
+    print("\\r" + time.strftime("%H:%M ") + log.read_text().strip().split("\\n")[-1][:150], end="", flush=True)
+print("\\n" + log.read_text()[-4000:])
+assert job.returncode == 0, "Có phần bị hỏng: xem dòng cuối ở trên"
+"""),
+    (CODE, """
+#@title 5. Báo cáo (chạy được bất cứ lúc nào, kể cả khi chưa xong)
+sh(EXP + " --report")
+"""),
+]
+NOTEBOOKS = {NOTEBOOK: CELLS, LANGUAGE_NOTEBOOK: LANGUAGE_CELLS, EXPERIMENTS_NOTEBOOK: EXPERIMENT_CELLS}
 
 
 def write(path: Path, source: list) -> None:

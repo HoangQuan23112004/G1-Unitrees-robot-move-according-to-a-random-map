@@ -67,7 +67,8 @@ def job(a: dict) -> list:
             policy = "modular"                                          # realizable teacher for exploration and ObjectNav
         path = str(Path(a["out"]) / f"{sim.scene_id}_{i}_{task}_{a['policy']}.mp4") if i < a["videos"] else None
         m = run_episode(sim, ep, policy, vla, a["steps"], a["perturb"], path, a["record"], i + a["ep_offset"], a["beta"],
-                        not a["no_cage"], a["seed"], use_map=not a["no_map"], loop_guard=not a["no_loop_guard"], map_parts=a["map_parts"], barrier=a["barrier"])
+                        not a["no_cage"], a["seed"], use_map=not a["no_map"], loop_guard=not a["no_loop_guard"], map_parts=a["map_parts"],
+                        barrier=a["barrier"], old_labels=a["old_labels"])
         items = getattr(sim.layout, "items", None) or getattr(sim, "items", [])
         rows.append(dict(m, wording=a["wording"], same_kind=sum(i.label == ep.goal_label for i in items)))     # 1: the goal is the only object of its kind
     sim.close()
@@ -98,7 +99,7 @@ def run_jobs(jobs: list, workers: int, log: Optional[Path] = None) -> tuple:
     With `log`, finished jobs are written to that file at once and are not repeated when the same command is started again
     (Colab may disconnect in the middle of a long run). Jobs are recognised by all options that change their result."""
     rows, failed, t0 = [], [], time.time()
-    key = lambda j: json.dumps({k: v for k, v in j.items() if k not in ("workers", "url", "episodes")}, sort_keys=True)
+    key = lambda j: json.dumps({k: v for k, v in j.items() if k not in ("workers", "url", "episodes", "resume")}, sort_keys=True)
     if log and log.exists():
         done, text = {}, log.read_text(encoding="utf-8")
         for line in text.splitlines():
@@ -157,9 +158,11 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--map-parts", nargs="*", choices=["geometry", "trail", "labels"], default=["geometry", "trail", "labels"],
                     help="draw only these parts of the map image; use the same choice for recording and for driving")
     ap.add_argument("--wording", choices=["full", "label_only", "lr_swapped"], default="full", help="change the instruction, see language_ablation.py")
+    ap.add_argument("--old-labels", action="store_true", help="record the faulty labels of the first training round (experiment only)")
     ap.add_argument("--no-loop-guard", action="store_true", help="let the policy turn back and forth as long as it likes")
     ap.add_argument("--videos", type=int, default=0, help="overview videos of the first N episodes of the first scene")
     ap.add_argument("--workers", type=int, default=max(1, min(8, os.cpu_count() or 1)), help="with --policy vla use about 16: more simulators fill the GPU batch")
+    ap.add_argument("--resume", action="store_true", help="keep finished scenes in a log next to the metrics and skip them when the command is started again")
     ap.add_argument("--out", default="runs/rollout")
     return ap
 
@@ -190,7 +193,10 @@ def main() -> None:
     for i, s in enumerate(scenes):
         m = min(a.per_scene, a.episodes - i * a.per_scene)
         jobs.append(dict(base, scene=s, seed=a.seed_offset + i, tasks=[a.tasks[(i * a.per_scene + j) % len(a.tasks)] for j in range(m)], videos=a.videos if i == 0 else 0))
-    rows, failed = run_jobs(jobs, a.workers)
+    log = Path(a.out) / f"metrics_{a.backend}_{a.split}_{a.policy}.jsonl" if a.resume else None
+    if log:
+        log.parent.mkdir(parents=True, exist_ok=True)
+    rows, failed = run_jobs(jobs, a.workers, log)
     if not rows:
         sys.exit("every scene failed")
     if len(rows) < a.episodes:

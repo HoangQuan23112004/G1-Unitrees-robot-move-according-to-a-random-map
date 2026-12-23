@@ -1,0 +1,129 @@
+"""Batch roll-outs for data collection, DAgger and closed-loop evaluation, in either simulator.
+
+    python -m g1_office_vln_vla.rollout --backend mujoco --split train --policy expert --episodes 200 --record runs/bc
+    python -m g1_office_vln_vla.rollout --backend mujoco --split train --policy vla --beta 0.3 --record runs/dagger1
+    python -m g1_office_vln_vla.rollout --backend habitat --split test --policy vla --videos 2 --out runs/eval
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from multiprocessing import get_context
+from pathlib import Path
+
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+
+import numpy as np
+
+# office seeds per split; benchmark.py uses the same test range
+SEED0 = {"train": 10_000, "val": 900, "test": 1000}
+
+
+def job(a: dict) -> list:
+    """Several episodes in one scene; returns their metrics."""
+    import cv2
+    cv2.setNumThreads(1)
+    from g1_office_vln_vla.runner import run_episode
+    from g1_office_vln_vla.vla_policy.client import RemotePolicy
+    k, tasks, video = a["scene"], a["tasks"], a["videos"] > 0
+    vla = RemotePolicy(a["url"]) if a["policy"] == "vla" else None
+    if a["backend"] == "mujoco":
+        from g1_office_vln_vla.sim.mujoco_office import MujocoOfficeSim
+        from g1_office_vln_vla.sim.office_layout import make_episode
+        sim = MujocoOfficeSim(k, a["people"], render_overview=video)
+        new = lambda t, rng: make_episode(sim.layout, t, rng)
+    else:
+        from g1_office_vln_vla.sim.habitat_office import HabitatOfficeSim
+        det = None
+        if a["detector"] == "yolo":
+            from g1_office_vln_vla.perception.yolo_detector import YoloWorldDetector
+            det = YoloWorldDetector()
+        sim = HabitatOfficeSim(k, a["data_dir"], a["people"], render_overview=video, detector=det)
+        new = sim.make_episode
+    rows = []
+    for i, task in enumerate(tasks):
+        try:
+            ep = new(task, np.random.default_rng([a["seed"], i]))
+        except RuntimeError as e:
+            print("skipped:", e, flush=True)
+            continue
+        policy = a["policy"]
+        if policy == "expert" and task != "route":
+            policy = "modular"                                          # realizable teacher for exploration and ObjectNav
+        path = str(Path(a["out"]) / f"{sim.scene_id}_{i}_{task}_{a['policy']}.mp4") if i < a["videos"] else None
+        rows.append(run_episode(sim, ep, policy, vla, a["steps"], a["perturb"], path, a["record"], i + a["ep_offset"], a["beta"],
+                                not a["no_cage"], a["seed"], use_map=not a["no_map"], loop_guard=not a["no_loop_guard"]))
+    sim.close()
+    return rows
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--backend", choices=["mujoco", "habitat"], default="mujoco")
+    ap.add_argument("--data-dir", default="/content/habitat_data/replica_cad")
+    ap.add_argument("--split", choices=["train", "val", "test"], default="test")
+    ap.add_argument("--policy", choices=["expert", "modular", "vla"], default="modular")
+    ap.add_argument("--tasks", nargs="+", default=["route"], help="cycled over the episodes of a scene")
+    ap.add_argument("--episodes", type=int, default=24)
+    ap.add_argument("--per-scene", type=int, default=3)
+    ap.add_argument("--steps", type=int, default=300)
+    ap.add_argument("--people", type=int, default=1)
+    ap.add_argument("--record")
+    ap.add_argument("--beta", type=float, default=0.0)
+    ap.add_argument("--perturb", type=float, default=0.0)
+    ap.add_argument("--ep-offset", type=int, default=0, help="keeps file names of DAgger rounds apart")
+    ap.add_argument("--seed-offset", type=int, default=0, help="use other offices / start poses")
+    ap.add_argument("--url", default="http://127.0.0.1:8011")
+    ap.add_argument("--detector", choices=["oracle", "yolo"], default="oracle")
+    ap.add_argument("--no-cage", action="store_true")
+    ap.add_argument("--no-map", action="store_true")
+    ap.add_argument("--no-loop-guard", action="store_true", help="let the policy turn back and forth as long as it likes")
+    ap.add_argument("--videos", type=int, default=0, help="overview videos of the first N episodes of the first scene")
+    ap.add_argument("--workers", type=int, default=max(1, min(8, os.cpu_count() or 1)), help="with --policy vla use about 16: more simulators fill the GPU batch")
+    ap.add_argument("--out", default="runs/rollout")
+    a = ap.parse_args()
+    n = -(-a.episodes // a.per_scene)
+    if a.backend == "mujoco":
+        scenes = [SEED0[a.split] + a.seed_offset + i for i in range(n)]
+    else:
+        from g1_office_vln_vla.sim.habitat_office import list_scenes
+        names = list_scenes(a.data_dir, "train" if a.split == "train" else "test")
+        if not names:
+            sys.exit(f"no ReplicaCAD scenes in {a.data_dir}")
+        np.random.default_rng(0).shuffle(names)
+        scenes = [names[(i + a.seed_offset) % len(names)] for i in range(n)]
+    base = vars(a)
+    jobs = []
+    for i, s in enumerate(scenes):
+        m = min(a.per_scene, a.episodes - i * a.per_scene)
+        jobs.append(dict(base, scene=s, seed=a.seed_offset + i, tasks=[a.tasks[(i * a.per_scene + j) % len(a.tasks)] for j in range(m)], videos=a.videos if i == 0 else 0))
+    from g1_office_vln_vla.runner import summarize
+    rows, t0 = [], time.time()
+    with ProcessPoolExecutor(a.workers, mp_context=get_context("spawn")) as ex:
+        for f in as_completed([ex.submit(job, j) for j in jobs]):
+            try:
+                rows += f.result()
+            except Exception as e:
+                print(f"scene failed: {type(e).__name__}: {e}", flush=True)
+            print(f"\r{len(rows)}/{a.episodes} episodes, {time.time() - t0:.0f}s", end="", flush=True)
+    print()
+    if not rows:
+        sys.exit("every scene failed")
+    if len(rows) < a.episodes:
+        print(f"WARNING: only {len(rows)} of {a.episodes} episodes finished")
+    summary = {t: summarize([r for r in rows if r["task"] == t]) for t in sorted({r["task"] for r in rows})}
+    for t, s in summary.items():
+        print(f"{a.backend}/{a.split} {t} {a.policy}:", "  ".join(f"{k}={v}" for k, v in s.items()))
+    if a.record:
+        print("samples recorded:", sum(r.get("samples", 0) for r in rows))
+    Path(a.out).mkdir(parents=True, exist_ok=True)
+    (Path(a.out) / f"metrics_{a.backend}_{a.split}_{a.policy}.json").write_text(json.dumps(dict(args=base, summary=summary, episodes=rows), indent=1), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

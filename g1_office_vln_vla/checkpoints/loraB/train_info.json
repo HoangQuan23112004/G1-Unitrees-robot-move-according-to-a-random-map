@@ -1,0 +1,22 @@
+{
+ "model": "Qwen/Qwen3-VL-4B-Instruct",
+ "samples": 17302,
+ "classes": {
+  "GOAL_L": 2529,
+  "GOAL_C": 6910,
+  "GOAL_R": 2649,
+  "TURN_R": 1515,
+  "STOP": 1903,
+  "TURN_L": 1796
+ },
+ "steps": 240,
+ "loss_first": 0.9208103716373444,
+ "loss_last": 0.7162532776594162,
+ "peak_gb": 18.38,
+ "val": {
+  "valid": 1.0,
+  "same_type": 0.944,
+  "pixel_error_of_1000": 58.572,
+  "stop_recall": 0.917
+ }
+}

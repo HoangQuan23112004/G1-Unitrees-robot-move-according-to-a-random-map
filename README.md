@@ -1,0 +1,86 @@
+# G1 VLN: Unitree G1 đi theo chỉ dẫn bằng ngôn ngữ
+
+*Vision-language navigation for a simulated Unitree G1 humanoid: it follows natural-language route instructions through unseen buildings using only its own RGB-D camera.*
+
+Robot nhận một câu chỉ dẫn bằng tiếng Anh, ví dụ *"Leave the room, turn left into the hallway, take the second door on the right, stop next to the microwave"*, rồi tự đi tới đích trong toà nhà nó chưa từng thấy. Toàn bộ dự án chạy trong mô phỏng (MuJoCo và Habitat), chưa thử trên robot thật.
+
+![G1 đi theo câu "Pass the plant, and wait by the refrigerator" trong Habitat, do VLA điều khiển](docs/demo_vla.gif)
+
+*Một lượt thành công trong tập test, do VLA lái. Camera tổng quan và mặt bằng chỉ để người xem; robot chỉ dùng camera và bản đồ của chính nó.*
+
+## Cách hoạt động
+
+1. **Bản đồ:** ảnh depth được dựng thành bản đồ, kèm vị trí vật thể và người.
+2. **Policy:** Qwen3-VL-4B + LoRA đọc câu chỉ dẫn, ảnh camera và bản đồ, rồi chọn điểm cần tới, góc cần quay hoặc dừng.
+3. **Lớp an toàn:** bộ điều khiển MPPI chọn vận tốc sao cho không chạm vật cản đã có trên bản đồ và giữ khoảng cách với người.
+
+Dự án còn có một bộ điều hướng mô-đun dùng luật viết sẵn, không cần train và không cần GPU, để so sánh.
+
+## Kết quả
+
+Đo trên 45 lượt ở văn phòng MuJoCo và 24 lượt trong Habitat, đều là cảnh không dùng để train. SR là tỷ lệ dừng cách đích ≤ 1 m; CR là tỷ lệ lượt có va chạm.
+
+| Cách lái | Văn phòng SR | CR | Habitat SR | CR |
+|---|---|---|---|---|
+| VLA (Qwen3-VL-4B + LoRA) | 69% | 7% | 88% | 21% |
+| Bộ điều hướng mô-đun | **84%** | 2% | **96%** | 4% |
+
+VLA chưa vượt bộ mô-đun. Sai số khoảng ±7–10 điểm. Phép thử tắt từng phần, bài học khi train và các giới hạn nằm trong [README của package](g1_office_vln_vla/README.md).
+
+## Cài đặt
+
+Đã chạy trên Windows với Python 3.11, không cần GPU:
+
+```bash
+git clone https://github.com/HoangQuan23112004/G1-Unitrees-robot-move-according-to-a-random-map.git
+cd G1-Unitrees-robot-move-according-to-a-random-map
+
+python -m venv .venv
+.venv\Scripts\activate
+pip install mujoco numpy scipy opencv-python-headless imageio-ffmpeg
+```
+
+Tải mô hình robot G1 của Unitree vào thư mục gốc của repo:
+
+```bash
+git clone --depth 1 --filter=blob:none --sparse https://github.com/unitreerobotics/unitree_mujoco
+git -C unitree_mujoco sparse-checkout set unitree_robots/g1
+```
+
+## Chạy thử
+
+Chạy từ thư mục gốc của repo:
+
+```bash
+# 14 test, khoảng 45 giây
+python -m g1_office_vln_vla.test_v2
+
+# Demo trên trình duyệt: bấm vào bản đồ để chọn đích, thả thêm vật cản
+python -m g1_office_vln_vla.live_demo --seed 1000
+
+# Bộ mô-đun đi theo câu chỉ dẫn, xuất video vào runs/demo
+python -m g1_office_vln_vla.rollout --split test --policy modular --episodes 2 --videos 2 --out runs/demo
+```
+
+Trên Windows có thể bấm đúp `run_demo.bat` để mở demo. Demo này không dùng VLA: đích đến lấy từ cú bấm chuột.
+
+## Train và chạy VLA
+
+Mở [`colab_g1_vln_v2.ipynb`](g1_office_vln_vla/colab_g1_vln_v2.ipynb) trên Google Colab với GPU L4. Notebook chưa được chạy trọn từ đầu tới cuối.
+
+Trọng số LoRA đã train không có trong repo vì vượt giới hạn 100 MB mỗi file của GitHub.
+
+## Cấu trúc
+
+| Thư mục | Nội dung |
+|---|---|
+| `g1_office_vln_vla/sim/` | Hai trình mô phỏng và bộ sinh văn phòng ngẫu nhiên |
+| `g1_office_vln_vla/perception/` | Bản đồ, bộ nhớ vật thể |
+| `g1_office_vln_vla/vla_policy/` | Prompt, train và phục vụ VLA |
+| `g1_office_vln_vla/vln_planner/` | Bộ điều hướng mô-đun và expert gán nhãn |
+| `g1_office_vln_vla/safety/` | Lớp an toàn |
+| `g1_office_vln_vla/results/` | Số liệu, log và video |
+
+## Nguồn sử dụng
+
+[unitree_mujoco](https://github.com/unitreerobotics/unitree_mujoco) (mô hình G1), [MuJoCo](https://mujoco.org), [Habitat-Sim](https://github.com/facebookresearch/habitat-sim) và bộ cảnh ReplicaCAD, [Qwen3-VL](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct).

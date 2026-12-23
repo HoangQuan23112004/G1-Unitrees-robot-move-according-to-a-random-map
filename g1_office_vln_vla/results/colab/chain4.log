@@ -1,0 +1,5 @@
+server {'ok': True, 'adapter': '/content/runs/loraB', 'calls': 0, 'ms_per_call': 0.0, 'mean_batch': 0.0}
+[21:10] test_noguard codes=[0] 9.6 min
+    mujoco/test route vla: episodes=45  sr=0.6444  sr3=0.7111  osr=0.7111  spl=0.5959  ndtw=0.6834  ne_m=1.8  coverage=0.4496  path_m=12.5784  steps=137.2222  cr=0.0667  human_violation_rate=0.0
+latency {'ok': True, 'adapter': '/content/runs/loraB', 'calls': 1713, 'ms_per_call': 317.0, 'mean_batch': 4.3}
+ABLATION DONE

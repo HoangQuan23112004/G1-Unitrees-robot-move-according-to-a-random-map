@@ -1,0 +1,23 @@
+# Môi trường và file tạm
+.venv/
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+
+# Mã của Unitree: tự clone, xem README
+/unitree_mujoco/
+
+# Kết quả chạy và dữ liệu train sinh ra tại chỗ
+/runs/
+/g1_office_vln_vla/runs/
+/g1_office_vln_vla/results/colab/**/images/
+
+# Trọng số mô hình: vượt giới hạn 100 MB mỗi file của GitHub
+*.safetensors
+*.tgz
+!/g1_office_vln_vla/results/colab/g1_results_all.tgz
+
+# Khoá và biến môi trường
+.env
+.env.*

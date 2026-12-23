@@ -1,0 +1,58 @@
+[18:11] col2 codes=[0, 0, 0, 0, 0] 7.2 min
+    mujoco/train object vla: episodes=40  sr=0.825  sr3=0.825  osr=0.875  spl=0.6657  ndtw=0.6522  ne_m=1.4205  coverage=0.5354  path_m=12.198  steps=154.975  cr=0.025  human_violation_rate=0.0
+    mujoco/train route vla: episodes=200  sr=0.99  sr3=0.99  osr=0.99  spl=0.9823  ndtw=0.9459  ne_m=0.7288  coverage=0.3356  path_m=8.6248  steps=73.805  cr=0.03  human_violation_rate=0.01
+    samples recorded: 7375
+    mujoco/train object expert: episodes=30  sr=0.7667  sr3=0.7667  osr=0.8667  spl=0.5274  ndtw=0.6377  ne_m=1.8663  coverage=0.6476  path_m=16.0457  steps=210.1  cr=0.0667  human_violation_rate=0.0333
+    mujoco/train route expert: episodes=150  sr=0.94  sr3=0.9467  osr=0.94  spl=0.9327  ndtw=0.9278  ne_m=0.8647  coverage=0.3899  path_m=8.4225  steps=111.7067  cr=0.02  human_violation_rate=0.0267
+    samples recorded: 10179
+    habitat/train object vla: episodes=12  sr=1.0  sr3=1.0  osr=1.0  spl=0.6848  ndtw=0.7081  ne_m=0.5408  coverage=0.6928  path_m=8.915  steps=114.0  cr=0.1667  human_violation_rate=0.0
+    habitat/train route vla: episodes=63  sr=0.9841  sr3=0.9841  osr=0.9841  spl=0.9396  ndtw=0.9368  ne_m=0.6598  coverage=0.4675  path_m=5.6146  steps=57.0794  cr=0.1111  human_violation_rate=0.0794
+    samples recorded: 1764
+    habitat/train object expert: episodes=7  sr=0.7143  sr3=1.0  osr=0.7143  spl=0.5267  ndtw=0.7447  ne_m=0.9871  coverage=0.5988  path_m=5.4571  steps=79.8571  cr=0.1429  human_violation_rate=0.2857
+    habitat/train route expert: episodes=38  sr=1.0  sr3=1.0  osr=1.0  spl=0.9657  ndtw=0.95  ne_m=0.7011  coverage=0.4903  path_m=4.9363  steps=65.5263  cr=0.1316  human_violation_rate=0.1316
+    samples recorded: 1418
+    mujoco/val route vla: episodes=12  sr=1.0  sr3=1.0  osr=1.0  spl=0.9988  ndtw=0.9571  ne_m=0.6792  coverage=0.3363  path_m=8.3775  steps=69.25  cr=0.0  human_violation_rate=0.0833
+    samples recorded: 319
+[19:06] trainA codes=[0] 55.0 min
+     "loss_last": 0.6648294448852539,
+     "val": {
+      "valid": 1.0,
+      "same_type": 0.906,
+      "pixel_error_of_1000": 57.907,
+      "stop_recall": 0.88
+server {'ok': True, 'adapter': '/content/runs/loraA', 'calls': 0, 'ms_per_call': 0.0, 'mean_batch': 0.0}
+[19:14] valA codes=[0] 7.8 min
+    mujoco/val route vla: episodes=30  sr=0.4333  sr3=0.4333  osr=0.5333  spl=0.3525  ndtw=0.6024  ne_m=3.0787  coverage=0.4314  path_m=12.0253  steps=179.6667  cr=0.1667  human_violation_rate=0.0
+[19:38] dagB codes=[0, 0] 23.6 min
+    mujoco/train object vla: episodes=25  sr=0.4  sr3=0.4  osr=0.44  spl=0.3649  ndtw=0.6151  ne_m=3.6632  coverage=0.4339  path_m=7.0052  steps=231.92  cr=0.04  human_violation_rate=0.0
+    mujoco/train route vla: episodes=125  sr=0.864  sr3=0.952  osr=0.88  spl=0.787  ndtw=0.8989  ne_m=0.809  coverage=0.3963  path_m=10.4028  steps=115.696  cr=0.048  human_violation_rate=0.024
+    samples recorded: 5578
+    habitat/train object vla: episodes=7  sr=0.7143  sr3=0.7143  osr=0.7143  spl=0.6074  ndtw=0.7046  ne_m=1.6357  coverage=0.6373  path_m=5.7257  steps=200.0  cr=0.2857  human_violation_rate=0.1429
+    habitat/train route vla: episodes=38  sr=0.9211  sr3=0.9211  osr=0.9211  spl=0.8676  ndtw=0.9109  ne_m=0.8561  coverage=0.4778  path_m=5.9284  steps=80.0263  cr=0.1579  human_violation_rate=0.0789
+    samples recorded: 1167
+latency {'ok': True, 'adapter': '/content/runs/loraA', 'calls': 6451, 'ms_per_call': 281.2, 'mean_batch': 6.3}
+[20:11] trainB codes=[0] 33.5 min
+     "loss_last": 0.7162532776594162,
+     "val": {
+      "valid": 1.0,
+      "same_type": 0.944,
+      "pixel_error_of_1000": 58.572,
+      "stop_recall": 0.917
+server {'ok': True, 'adapter': '/content/runs/loraB', 'calls': 0, 'ms_per_call': 0.0, 'mean_batch': 0.0}
+[20:19] val1 codes=[0] 7.5 min
+    mujoco/val route vla: episodes=30  sr=0.7  sr3=0.7333  osr=0.7667  spl=0.5633  ndtw=0.6711  ne_m=1.685  coverage=0.474  path_m=13.759  steps=168.8667  cr=0.1333  human_violation_rate=0.0
+val SR/SPL: {'A': (0.4333, 0.3525), 'B': (0.7, 0.5633)} -> loraB
+[20:32] test_vla codes=[0, 0] 13.1 min
+    mujoco/test route vla: episodes=45  sr=0.6889  sr3=0.8222  osr=0.7333  spl=0.5976  ndtw=0.6654  ne_m=1.6309  coverage=0.465  path_m=13.2351  steps=128.8667  cr=0.0667  human_violation_rate=0.0
+    habitat/test route vla: episodes=24  sr=0.875  sr3=0.875  osr=0.875  spl=0.764  ndtw=0.8163  ne_m=0.9067  coverage=0.4483  path_m=6.7617  steps=91.625  cr=0.2083  human_violation_rate=0.0417
+[20:47] test_nomap codes=[0, 0] 14.2 min
+    mujoco/test route vla: episodes=45  sr=0.2667  sr3=0.3778  osr=0.3556  spl=0.2355  ndtw=0.5538  ne_m=4.1976  coverage=0.4017  path_m=7.7827  steps=186.4667  cr=0.0  human_violation_rate=0.0
+    habitat/test route vla: episodes=24  sr=0.5417  sr3=0.7083  osr=0.625  spl=0.4655  ndtw=0.7445  ne_m=1.8629  coverage=0.5018  path_m=6.1879  steps=131.5417  cr=0.2917  human_violation_rate=0.125
+[21:00] test_nocage codes=[0, 0] 13.0 min
+    mujoco/test route vla: episodes=45  sr=0.7778  sr3=0.8444  osr=0.8  spl=0.7037  ndtw=0.7428  ne_m=1.4331  coverage=0.4293  path_m=11.2853  steps=131.8889  cr=0.3778  human_violation_rate=0.0667
+    habitat/test route vla: episodes=24  sr=0.75  sr3=0.7917  osr=0.7917  spl=0.6805  ndtw=0.8122  ne_m=1.2342  coverage=0.443  path_m=5.6542  steps=112.5833  cr=0.5417  human_violation_rate=0.0417
+latency {'ok': True, 'adapter': '/content/runs/loraB', 'calls': 9363, 'ms_per_call': 290.3, 'mean_batch': 5.5}
+[21:01] test_ref codes=[0, 0] 1.2 min
+    mujoco/test route modular: episodes=45  sr=0.8444  sr3=0.8667  osr=0.9333  spl=0.6268  ndtw=0.6423  ne_m=1.2636  coverage=0.6149  path_m=15.834  steps=147.0  cr=0.0222  human_violation_rate=0.0222
+    habitat/test route modular: episodes=24  sr=0.9583  sr3=0.9583  osr=0.9583  spl=0.8083  ndtw=0.8266  ne_m=0.6362  coverage=0.6211  path_m=7.6621  steps=94.875  cr=0.0417  human_violation_rate=0.0
+FINAL TEST DONE

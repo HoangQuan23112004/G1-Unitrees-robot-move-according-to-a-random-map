@@ -1,0 +1,56 @@
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+/usr/local/lib/python3.13/dist-packages/transformers/modeling_utils.py:3204: FutureWarning: `gradient_checkpointing_enable` is deprecated and will be removed in v6. Use `activation_checkpointing_enable` instead.
+  warnings.warn(
+samples: 17302 {'GOAL_L': 2529, 'GOAL_C': 6910, 'GOAL_R': 2649, 'TURN_R': 1515, 'STOP': 1903, 'TURN_L': 1796}
+layers without checkpointing: 10
+trainable: 66.1 M
+[transformers] `use_cache=True` is incompatible with gradient checkpointing. Setting `use_cache=False`.
+step 1/240  loss 0.9208  0.2 min, 37.2 min left
+step 10/240  loss 0.7319  1.4 min, 31.4 min left
+step 20/240  loss 0.7246  2.7 min, 29.8 min left
+step 30/240  loss 0.7527  4.1 min, 28.4 min left
+step 40/240  loss 0.7273  5.4 min, 27.0 min left
+step 50/240  loss 0.7334  6.7 min, 25.6 min left
+step 60/240  loss 0.7264  8.1 min, 24.3 min left
+step 70/240  loss 0.6844  9.4 min, 22.9 min left
+step 80/240  loss 0.7273  10.8 min, 21.6 min left
+step 90/240  loss 0.7412  12.1 min, 20.2 min left
+step 100/240  loss 0.7324  13.5 min, 18.9 min left
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+step 110/240  loss 0.7084  14.8 min, 17.5 min left
+step 120/240  loss 0.7616  16.2 min, 16.2 min left
+step 130/240  loss 0.7418  17.5 min, 14.8 min left
+step 140/240  loss 0.7192  18.9 min, 13.5 min left
+step 150/240  loss 0.7177  20.2 min, 12.1 min left
+step 160/240  loss 0.7050  21.6 min, 10.8 min left
+step 170/240  loss 0.7381  22.9 min, 9.4 min left
+step 180/240  loss 0.6829  24.3 min, 8.1 min left
+step 190/240  loss 0.6763  25.6 min, 6.7 min left
+step 200/240  loss 0.6841  27.0 min, 5.4 min left
+step 210/240  loss 0.7327  28.3 min, 4.0 min left
+step 220/240  loss 0.6961  29.7 min, 2.7 min left
+step 230/240  loss 0.6992  31.0 min, 1.3 min left
+step 240/240  loss 0.7163  32.4 min, 0.0 min left
+{
+ "model": "Qwen/Qwen3-VL-4B-Instruct",
+ "samples": 17302,
+ "classes": {
+  "GOAL_L": 2529,
+  "GOAL_C": 6910,
+  "GOAL_R": 2649,
+  "TURN_R": 1515,
+  "STOP": 1903,
+  "TURN_L": 1796
+ },
+ "steps": 240,
+ "loss_first": 0.9208103716373444,
+ "loss_last": 0.7162532776594162,
+ "peak_gb": 18.38,
+ "val": {
+  "valid": 1.0,
+  "same_type": 0.944,
+  "pixel_error_of_1000": 58.572,
+  "stop_recall": 0.917
+ }
+}

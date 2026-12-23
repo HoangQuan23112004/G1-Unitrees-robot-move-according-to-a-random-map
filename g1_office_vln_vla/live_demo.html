@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G1 – chọn điểm đến</title>
+<style>
+  :root { --bg:#eef0f2; --panel:#fff; --ink:#1c242c; --dim:#5b6772; --line:#d5dade; --blue:#1769c2; --green:#12804a; --amber:#d98200; --red:#c62f2f; --box:#e66b1a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 "Segoe UI",system-ui,sans-serif; }
+  main { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:14px; padding:14px; height:100vh; min-height:560px; }
+  .left { display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:10px; min-width:0; }
+  .right { display:grid; grid-template-rows:minmax(0,1fr) minmax(0,1fr); gap:14px; min-width:0; min-height:0; }
+  .bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  #status { font-size:21px; font-weight:600; margin-right:auto; }
+  button { font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:7px 13px; cursor:pointer; }
+  button:hover { border-color:#98a4ae; }
+  button:focus-visible { outline:3px solid #8fbdf0; outline-offset:1px; }
+  button[aria-pressed=true] { background:var(--ink); border-color:var(--ink); color:#fff; }
+  #stop { background:var(--red); border-color:var(--red); color:#fff; font-weight:600; }
+  .map { position:relative; background:var(--panel); border:1px solid var(--line); border-radius:8px; min-height:0; overflow:hidden; }
+  svg { width:100%; height:100%; display:block; cursor:crosshair; touch-action:manipulation; }
+  #notice { position:absolute; left:50%; top:12px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:7px 13px; border-radius:6px; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90%; }
+  #notice.on { opacity:1; }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 16px; color:var(--dim); font-size:13px; }
+  .legend i { display:inline-block; width:14px; height:10px; margin-right:5px; border-radius:2px; }
+  figure { margin:0; position:relative; background:#14181c; border-radius:8px; overflow:hidden; min-height:0; }
+  figure img { width:100%; height:100%; object-fit:contain; display:block; }
+  figcaption { position:absolute; left:0; top:0; background:rgba(20,24,28,.78); color:#fff; padding:3px 10px; border-radius:0 0 6px 0; font-size:13px; }
+  dl { display:flex; flex-wrap:wrap; gap:4px 22px; margin:0; font-variant-numeric:tabular-nums; }
+  dl div { display:flex; gap:6px; } dt { color:var(--dim); } dd { margin:0; font-weight:600; }
+  .room { fill:#fff; } .roomname { font-size:.27px; fill:#6b7782; text-anchor:middle; pointer-events:none; paint-order:stroke; stroke:#fff; stroke-width:.09px; stroke-linejoin:round; }
+  .item { fill:none; stroke:#aab4bc; stroke-width:.025; } .wall { fill:#3b4650; } .glass { fill:#6fc3dc; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; grid-template-rows:auto; height:auto; } .map { height:70vw; } figure { height:56vw; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="left">
+    <div class="bar">
+      <div id="status" role="status">Đang kết nối…</div>
+      <button id="mGoal" aria-pressed="true">Chọn điểm đến</button>
+      <button id="mBox" aria-pressed="false">Đặt / bỏ vật cản</button>
+      <button id="clear">Bỏ hết vật cản</button>
+      <button id="stop">Dừng robot</button>
+    </div>
+    <div class="map">
+      <svg id="svg" preserveAspectRatio="xMidYMid meet" aria-label="Bản đồ văn phòng">
+        <g id="flip" transform="scale(1,-1)">
+          <g id="rooms"></g><g id="seen"></g><g id="items"></g><g id="walls"></g>
+          <polyline id="trail" fill="none" stroke="#1769c2" stroke-width=".06" stroke-linejoin="round"/>
+          <polyline id="path" fill="none" stroke="#d98200" stroke-width=".08" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray=".16 .13"/>
+          <g id="boxes"></g><g id="people"></g>
+          <g id="goal" visibility="hidden"><circle r=".24" fill="none" stroke="#12804a" stroke-width=".06"/><circle r=".08" fill="#12804a"/></g>
+          <g id="robot"><circle r=".27" fill="#c62f2f" stroke="#fff" stroke-width=".04"/><path d="M.17 0 L-.1 .12 L-.04 0 L-.1 -.12Z" fill="#fff"/></g>
+        </g>
+        <g id="names"></g>
+      </svg>
+      <div id="notice" role="alert"></div>
+    </div>
+    <div>
+      <dl>
+        <div><dt>Còn lại</dt><dd id="remain">–</dd></div>
+        <div><dt>Khoảng hở</dt><dd id="clear_m">–</dd></div>
+        <div><dt>Cách người</dt><dd id="human">–</dd></div>
+        <div><dt>Va chạm</dt><dd id="hits">0</dd></div>
+        <div><dt>Tốc độ so với thực</dt><dd id="speed">–</dd></div>
+      </dl>
+      <div class="legend">
+        <span><i style="background:#1e2630"></i>vật cản robot đã thấy</span><span><i style="background:#c9e0f6"></i>sàn robot đã thấy</span>
+        <span><i style="border:1px solid #aab4bc"></i>đồ đạc thật (robot chưa biết)</span><span><i style="background:var(--box)"></i>vật cản bạn đặt</span><span><i style="background:#a23b9a"></i>người</span>
+      </div>
+    </div>
+  </section>
+  <section class="right">
+    <figure><img src="/chase.mjpg" alt="Robot nhìn từ phía sau"><figcaption>Góc nhìn theo robot</figcaption></figure>
+    <figure><img src="/ego.mjpg" alt="Hình từ camera của robot"><figcaption>Camera của robot</figcaption></figure>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
+const NAMES = {"hallway":"Hành lang","meeting room":"Phòng họp","workspace":"Khu làm việc","manager office":"Phòng quản lý","pantry":"Bếp","lounge":"Phòng nghỉ","print room":"Phòng in"};
+const STATUS = {IDLE:"Bấm vào bản đồ để chọn điểm đến", WALK:"Đang đi", TURN:"Đang xoay hướng", WAIT:"Đang chờ người đi qua", NO_PATH:"Không có đường tới đó", ARRIVED:"Đã tới nơi"};
+let mode = "goal", last = null, mapV = -1, noticeId = 0, noticeT = 0, shown = null;
+
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
+const rect = (b, cls, parent) => el("rect", {x:b[0], y:b[1], width:b[2]-b[0], height:b[3]-b[1], class:cls}, parent);
+const send = c => fetch("/cmd", {method:"POST", body:JSON.stringify(c)}).catch(() => {});
+const metres = v => v.toFixed(2).replace(".", ",") + " m";
+function sync(parent, pts, make) {
+  while (parent.children.length > pts.length) parent.lastChild.remove();
+  while (parent.children.length < pts.length) make(parent);
+  pts.forEach((p, i) => parent.children[i].setAttribute("transform", `translate(${p[0]},${p[1]})`));
+}
+function setMode(m) { mode = m; $("mGoal").setAttribute("aria-pressed", m === "goal"); $("mBox").setAttribute("aria-pressed", m === "box"); }
+function say(text) { $("notice").textContent = text; $("notice").classList.add("on"); clearTimeout(noticeT); noticeT = setTimeout(() => $("notice").classList.remove("on"), 3500); }
+
+async function init() {
+  const L = await (await fetch("/layout")).json();
+  let b = [9e9, 9e9, -9e9, -9e9];
+  for (const r of L.rooms) {
+    rect(r.box, "room", $("rooms"));
+    b = [Math.min(b[0], r.box[0]), Math.min(b[1], r.box[1]), Math.max(b[2], r.box[2]), Math.max(b[3], r.box[3])];
+    el("text", {x:(r.box[0]+r.box[2])/2, y:-(r.box[1]+r.box[3])/2 + .1, class:"roomname"}, $("names")).textContent = NAMES[r.kind] || r.kind;
+  }
+  L.items.forEach(i => rect(i.box, "item", $("items")));
+  L.walls.forEach(w => rect(w, "wall", $("walls")));
+  L.glass.forEach(w => rect(w, "glass", $("walls")));
+  $("svg").setAttribute("viewBox", `${b[0]-.3} ${-b[3]-.3} ${b[2]-b[0]+.6} ${b[3]-b[1]+.6}`);
+  const act = (ev, op) => {
+    const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform($("flip").getScreenCTM().inverse());
+    send({op, x:p.x, y:p.y});
+  };
+  $("svg").addEventListener("click", ev => act(ev, mode));
+  $("svg").addEventListener("contextmenu", ev => { ev.preventDefault(); act(ev, "box"); });
+  $("mGoal").onclick = () => setMode("goal"); $("mBox").onclick = () => setMode("box");
+  $("clear").onclick = () => send({op:"clear"}); $("stop").onclick = () => send({op:"stop"});
+  poll(); requestAnimationFrame(draw);
+}
+
+async function poll() {
+  try { update(await (await fetch("/state")).json()); }
+  catch (e) { $("status").textContent = "Mất kết nối với chương trình"; }
+  setTimeout(poll, 80);
+}
+
+function update(s) {
+  last = s;
+  $("status").textContent = STATUS[s.status] || s.status;
+  $("status").style.color = {ARRIVED:"var(--green)", NO_PATH:"var(--red)", WAIT:"var(--amber)"}[s.status] || "";
+  $("remain").textContent = s.path.length > 1 ? s.remaining.toFixed(1).replace(".", ",") + " m" : "–";
+  $("clear_m").textContent = s.clearance > 5 ? "–" : metres(s.clearance);
+  $("human").textContent = s.human === null ? "–" : metres(s.human);
+  $("hits").textContent = s.contacts; $("hits").style.color = s.contacts ? "var(--red)" : "";
+  $("speed").textContent = Math.round(100 * s.speed) + "%";
+  $("trail").setAttribute("points", s.trail.join(" ")); $("path").setAttribute("points", s.path.join(" "));
+  const g = s.goal ? (s.target || s.goal) : s.status === "ARRIVED" ? s.target : null;
+  $("goal").setAttribute("visibility", g ? "visible" : "hidden");
+  if (g) $("goal").setAttribute("transform", `translate(${g[0]},${g[1]})`);
+  sync($("boxes"), s.boxes, p => el("rect", {x:-.22, y:-.22, width:.44, height:.44, fill:"#e66b1a", stroke:"#fff", "stroke-width":.03}, p));
+  sync($("people"), s.people, p => el("circle", {r:.2, fill:"#a23b9a", stroke:"#fff", "stroke-width":.03}, p));
+  if (s.map !== mapV) {
+    mapV = s.map;
+    const img = new Image(), e = s.extent;
+    img.onload = () => {
+      const old = $("seen").firstChild;
+      const n = el("image", {href:img.src, x:e[0], y:-e[3], width:e[2]-e[0], height:e[3]-e[1], transform:"scale(1,-1)", preserveAspectRatio:"none", style:"image-rendering:pixelated"}, $("seen"));
+      if (old && old !== n) old.remove();
+    };
+    fetch("/map.png").then(r => r.blob()).then(b => { const r = new FileReader(); r.onload = () => { img.src = r.result; }; r.readAsDataURL(b); }).catch(() => {});
+  }
+  if (s.notice_id !== noticeId) { noticeId = s.notice_id; if (s.notice) say(s.notice); }
+}
+
+function draw() {
+  if (last) {
+    const p = last.pose;
+    if (!shown) shown = p.slice();
+    shown[0] += .25 * (p[0] - shown[0]); shown[1] += .25 * (p[1] - shown[1]);
+    shown[2] += .25 * Math.atan2(Math.sin(p[2] - shown[2]), Math.cos(p[2] - shown[2]));
+    $("robot").setAttribute("transform", `translate(${shown[0]},${shown[1]}) rotate(${shown[2] * 180 / Math.PI})`);
+  }
+  requestAnimationFrame(draw);
+}
+if (location.protocol === "file:") {
+  document.querySelector("main").remove();
+  document.body.insertAdjacentHTML("beforeend", `<div style="max-width:560px;margin:12vh auto;padding:0 20px;font-size:18px">
+    <h1 style="font-size:26px">Chưa mở được demo từ file này</h1>
+    <p>Bấm đúp vào <b>run_demo.bat</b> trong thư mục <b>E:\\PythonProject</b>. Trang demo sẽ tự mở sau vài giây.</p>
+    <p>Nếu chương trình đang chạy rồi, mở <a href="http://127.0.0.1:8020">http://127.0.0.1:8020</a>.</p></div>`);
+} else init().catch(() => { $("status").textContent = "Không tải được bản đồ, hãy tải lại trang"; });
+</script>
+</body>
+</html>

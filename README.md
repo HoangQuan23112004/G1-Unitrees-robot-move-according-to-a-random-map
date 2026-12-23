@@ -84,3 +84,7 @@ Trọng số LoRA đã train không có trong repo vì vượt giới hạn 100 
 ## Nguồn sử dụng
 
 [unitree_mujoco](https://github.com/unitreerobotics/unitree_mujoco) (mô hình G1), [MuJoCo](https://mujoco.org), [Habitat-Sim](https://github.com/facebookresearch/habitat-sim) và bộ cảnh ReplicaCAD, [Qwen3-VL](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct).
+
+## Giấy phép
+
+Mã nguồn của dự án dùng giấy phép [MIT](LICENSE). Các thành phần ở mục trên giữ giấy phép riêng của chúng.

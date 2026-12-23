@@ -15,9 +15,9 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 
-from g1_office_vln_vla.perception.occupancy_map import Frontier, OnlineOccupancyMapper
-from g1_office_vln_vla.perception.semantic_memory import TopologicalSceneGraph, VLFMValueMap
-from g1_office_vln_vla.safety.safety_shield import SafetyFeedback
+from g1_office_vln_vla.baselines.v1.occupancy_map import Frontier, OnlineOccupancyMapper
+from g1_office_vln_vla.baselines.v1.semantic_memory import TopologicalSceneGraph, VLFMValueMap
+from g1_office_vln_vla.baselines.v1.safety_shield import SafetyFeedback
 
 
 @dataclass

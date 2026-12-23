@@ -1,32 +1,18 @@
-"""End-to-end synthetic unknown-office simulation test (pure NumPy, runs in local .venv).
-
-Verifies all 4 modules working together BEFORE uploading to Google Colab L4:
-  1. Zero-prior OnlineOccupancyMapper (depth raycasting -> occupancy + frontiers)
-  2. VLFMValueMap + TopologicalSceneGraph (backtracking & semantic scoring)
-  3. SafetyShield (CBF obstacle clamping, glass hazard block, human e-stop, deadlock feedback)
-  4. VLNFrontierPlanner + VLA Action Grammar & QLoRA JSONL Recorder
-"""
+"""The frozen v1 stack still runs end to end on a synthetic office (NumPy only)."""
 
 from __future__ import annotations
 
 import json
-import sys
 import tempfile
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from g1_office_vln_vla.perception import OnlineOccupancyMapper, TopologicalSceneGraph, VLFMValueMap
-from g1_office_vln_vla.safety import SafetyConfig, SafetyShield
-from g1_office_vln_vla.vla_policy import (
-    SlowFastFrameBuffer,
-    VLADatasetRecorder,
-    parse_vla_action,
-    velocity_to_action_label,
-)
-from g1_office_vln_vla.vln_planner import VLNFrontierPlanner
+from g1_office_vln_vla.baselines.v1.explorer import VLNFrontierPlanner
+from g1_office_vln_vla.baselines.v1.occupancy_map import OnlineOccupancyMapper
+from g1_office_vln_vla.baselines.v1.safety_shield import SafetyConfig, SafetyShield
+from g1_office_vln_vla.baselines.v1.semantic_memory import TopologicalSceneGraph, VLFMValueMap
+from g1_office_vln_vla.baselines.v1.vla_interface import SlowFastFrameBuffer, VLADatasetRecorder, parse_vla_action, velocity_to_action_label
 
 
 def build_synthetic_office_walls() -> np.ndarray:
@@ -69,7 +55,7 @@ def raycast_depth(gt: np.ndarray, rx: float, ry: float, yaw: float, h: int = 36,
     return depth
 
 
-def main() -> None:
+def test_v1_stack_explores_without_collisions():
     gt = build_synthetic_office_walls()
     mapper = OnlineOccupancyMapper(map_size_m=14.0, resolution=0.10, robot_radius_m=0.35, safety_margin_m=0.12)
     vmap = VLFMValueMap(mapper)
@@ -137,8 +123,3 @@ def main() -> None:
     print(f"[PASS] Explored Area: {area:.1f} m2 | Topo Nodes: {len(topo.nodes)} | Collisions: {collisions} | SIR: {shield.intervention_rate:.2%}")
     assert area > 20.0, f"Expected substantial office exploration, got {area:.1f} m2"
     assert collisions == 0, f"Safety Shield failed: {collisions} collisions!"
-    print("ALL END-TO-END OFFICE VLN + VLA + SAFETY TESTS PASSED!")
-
-
-if __name__ == "__main__":
-    main()

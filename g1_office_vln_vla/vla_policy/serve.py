@@ -83,7 +83,8 @@ def main() -> None:
             self.wfile.write(body)
 
         def do_GET(self):
-            self._send(200, dict(ok=True, adapter=a.adapter, calls=batcher.calls, ms_per_call=round(1000 * batcher.busy_s / max(1, batcher.calls), 1), mean_batch=round(batcher.calls / max(1, batcher.batches), 1)))
+            self._send(200, dict(ok=True, adapter=a.adapter, calls=batcher.calls, ms_per_call=round(1000 * batcher.busy_s / max(1, batcher.calls), 1),
+                                 mean_batch=round(batcher.calls / max(1, batcher.batches), 1)))
 
         def do_POST(self):
             msg = json.loads(self.rfile.read(int(self.headers["Content-Length"])))

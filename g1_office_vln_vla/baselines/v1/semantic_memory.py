@@ -8,7 +8,7 @@ from typing import Dict, List, Optional, Set, Tuple
 
 import numpy as np
 
-from g1_office_vln_vla.perception.occupancy_map import OnlineOccupancyMapper
+from g1_office_vln_vla.baselines.v1.occupancy_map import OnlineOccupancyMapper
 
 
 class VLFMValueMap:

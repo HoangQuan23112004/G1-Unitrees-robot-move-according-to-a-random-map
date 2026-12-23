@@ -14,7 +14,7 @@ from typing import List, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
-from g1_office_vln_vla.perception.occupancy_map import FREE, OCCUPIED, UNKNOWN
+from g1_office_vln_vla.perception.grid import FREE, OCCUPIED, UNKNOWN
 
 XY = Tuple[float, float]
 

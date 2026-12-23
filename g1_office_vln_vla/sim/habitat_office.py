@@ -8,11 +8,10 @@ The G1 is drawn as one kinematic object per link, posed with MuJoCo forward kine
 from __future__ import annotations
 
 import glob
-import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 import cv2
 import numpy as np

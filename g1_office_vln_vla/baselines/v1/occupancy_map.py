@@ -8,9 +8,7 @@ from typing import List, Tuple
 import numpy as np
 
 
-UNKNOWN = 0
-FREE = 1
-OCCUPIED = 2
+from g1_office_vln_vla.perception.grid import FREE, OCCUPIED, UNKNOWN
 
 
 @dataclass

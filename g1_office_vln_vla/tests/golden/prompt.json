@@ -1,0 +1,32 @@
+[
+ {
+  "role": "system",
+  "content": [
+   {
+    "type": "text",
+    "text": "Follow the navigation instruction. Images: earlier camera views, the current camera view, the robot's map (red arrow = robot, facing up). Answer with one action: GOAL(u,v) = floor point to walk to in the current view, 0-1000; TURN_LEFT(deg); TURN_RIGHT(deg); STOP()."
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "image",
+    "image": "a.jpg"
+   },
+   {
+    "type": "image",
+    "image": "b.jpg"
+   },
+   {
+    "type": "image",
+    "image": "map.png"
+   },
+   {
+    "type": "text",
+    "text": "Instruction: Turn left, and stop next to the microwave.\nWalked so far: 3 m. Previous action: GOAL(500,700). The robot is stuck; choose another way.\nNext action:"
+   }
+  ]
+ }
+]

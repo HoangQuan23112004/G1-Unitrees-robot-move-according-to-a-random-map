@@ -5,25 +5,44 @@
 
 from __future__ import annotations
 
+import argparse
 import base64
 import io
 import json
+import re
+import sys
 import textwrap
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+NOTEBOOK = ROOT / "colab_g1_vln_v2.ipynb"
 SKIP = {"__pycache__", "results", "runs"}
+
+
+def package_files() -> dict:
+    """Archive name -> bytes of everything the notebook carries: the code and the reference files of the tests."""
+    paths = [p for p in ROOT.rglob("*.py") if not SKIP & set(p.relative_to(ROOT).parts)] + list((ROOT / "tests" / "golden").glob("*"))
+    return {f"{ROOT.name}/{p.relative_to(ROOT).as_posix()}": p.read_bytes() if p.suffix == ".png" else p.read_text(encoding="utf-8").encode() for p in sorted(paths)}
+
+
+def stale_files() -> list:
+    """Files that differ between the notebook and this folder."""
+    text = "".join("".join(c["source"]) for c in json.loads(NOTEBOOK.read_text(encoding="utf-8"))["cells"])
+    blob = re.search(r'b64decode\("""\n(.*?)\n"""', text, re.S)
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(blob[1]))) as z:
+        packed = {n: z.read(n) for n in z.namelist()}
+    here = package_files()
+    return sorted(n for n in here.keys() | packed.keys() if here.get(n) != packed.get(n))
 
 
 def package_b64() -> str:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for p in sorted(ROOT.rglob("*.py")):
-            if not SKIP & set(p.relative_to(ROOT).parts):
-                info = zipfile.ZipInfo(f"g1_office_vln_vla/{p.relative_to(ROOT).as_posix()}", (2026, 1, 1, 0, 0, 0))
-                info.compress_type = zipfile.ZIP_DEFLATED
-                z.writestr(info, p.read_text(encoding="utf-8"))
+        for name, data in package_files().items():
+            info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
     return base64.b64encode(buf.getvalue()).decode()
 
 
@@ -64,10 +83,10 @@ print("Kết quả lưu tại:", RUNS)
     (CODE, """
 #@title 2. Cài thư viện, tải mô hình G1 và giải nén mã nguồn dự án
 %%PACKAGE%%
-!pip install -q mujoco peft bitsandbytes accelerate imageio-ffmpeg mediapy
+!pip install -q mujoco peft bitsandbytes accelerate imageio-ffmpeg mediapy pytest pytest-xdist
 !pip install -q -U "transformers>=4.57"
 !test -d /content/unitree_mujoco || (git clone -q --depth 1 --filter=blob:none --sparse https://github.com/unitreerobotics/unitree_mujoco /content/unitree_mujoco && cd /content/unitree_mujoco && git sparse-checkout set unitree_robots/g1)
-!cd /content && python -m g1_office_vln_vla.test_v2
+!cd /content && python -m pytest -q -n 4 g1_office_vln_vla/tests
 """),
     (CODE, """
 #@title 3. Cài Habitat-Sim + ReplicaCAD (cảnh quang thực)
@@ -191,6 +210,11 @@ show(RUNS / "eval_final", 4)
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--check", action="store_true", help="only report whether the notebook is out of date")
+    if ap.parse_args().check:
+        stale = stale_files()
+        sys.exit("notebook is out of date: " + ", ".join(stale) if stale else 0)
     blob = "\n".join(textwrap.wrap(package_b64(), 200))
     unpack = f'import base64, io, zipfile\nzipfile.ZipFile(io.BytesIO(base64.b64decode("""\n{blob}\n"""))).extractall("/content")'
     cells = []
@@ -204,9 +228,8 @@ def main() -> None:
             c.update(outputs=[], execution_count=None, metadata={"cellView": "form"} if i == 2 else {})
         cells.append(c)
     nb = dict(cells=cells, nbformat=4, nbformat_minor=5, metadata=dict(accelerator="GPU", colab=dict(gpuType="L4", provenance=[]), kernelspec=dict(name="python3", display_name="Python 3")))
-    out = ROOT / "colab_g1_vln_v2.ipynb"
-    out.write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(out, f"{out.stat().st_size / 1024:.0f} KB")
+    NOTEBOOK.write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(NOTEBOOK, f"{NOTEBOOK.stat().st_size / 1024:.0f} KB")
 
 
 if __name__ == "__main__":

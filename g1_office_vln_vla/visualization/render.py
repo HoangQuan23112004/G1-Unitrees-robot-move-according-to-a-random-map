@@ -13,7 +13,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
-from g1_office_vln_vla.perception.occupancy_map import FREE, OCCUPIED
+from g1_office_vln_vla.perception.grid import FREE, OCCUPIED
 
 BG, INK, DIM = (17, 20, 26), (236, 240, 245), (150, 160, 174)
 CYAN, AMBER, ORANGE, GREEN, RED = (40, 190, 255), (255, 200, 40), (255, 95, 40), (70, 225, 110), (240, 70, 70)

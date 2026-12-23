@@ -61,7 +61,7 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
     expert = RouteExpert(sim.layout, ep.goal_points) if ep.task == "route" else None
     if record_dir or policy == "vla":
         rec = PixelGoalRecorder(record_dir or Path(video or "runs/vla").with_suffix(""), sim.scene_id, ep_index, cam)
-    trail, frames, chase_frames = [tuple(obs.pose[:2])], [], []
+    trail, frames = [tuple(obs.pose[:2])], []
     board = Dashboard(f"{sim.scene_id} | {ep.task} | policy: {policy}", ep.instruction)
     decision, pixel, action, blocked = Decision("TURN", yaw=obs.pose[2]), None, "none", False
     col = human_viol = invalid = 0

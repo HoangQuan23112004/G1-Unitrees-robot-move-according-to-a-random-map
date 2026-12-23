@@ -241,7 +241,6 @@ def describe_route(lay: OfficeLayout, path: List[XY], goal: Item, rng: np.random
     start, end = ids[0], ids[-1]
     parts: List[str] = []
     pick = lambda *opts: str(rng.choice(opts))
-    hall = lay.rooms[0]
     pts_hall = [q for q, k in zip(p, ids) if k == 0]
     going = np.sign(pts_hall[-1][0] - pts_hall[0][0]) if len(pts_hall) > 1 else 0.0     # +1 east / -1 west
     travel = abs(pts_hall[-1][0] - pts_hall[0][0]) if len(pts_hall) > 1 else 0.0

@@ -1,0 +1,72 @@
+"""Closed-loop episodes in the MuJoCo office. Each test owns its simulator, so they can run side by side."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from g1_office_vln_vla.runner import run_episode
+from g1_office_vln_vla.sim.mujoco_office import MujocoOfficeSim
+from g1_office_vln_vla.sim.office_layout import make_episode
+
+pytestmark = pytest.mark.slow
+
+
+@pytest.fixture
+def office():
+    """Office 100 with one person and a route episode."""
+    sim = MujocoOfficeSim(100, 1, ego_hw=(240, 320), render_overview=False)
+    yield sim, make_episode(sim.layout, "route", np.random.default_rng(100))
+    sim.close()
+
+
+def pingpong():
+    """A policy that turns left and right for ever unless it is told to pick a goal."""
+    calls = []
+
+    def policy(messages, prefix=""):
+        calls.append(prefix)
+        return prefix + "500,900)" if prefix else "TURN_LEFT(30)" if len(calls) % 2 else "TURN_RIGHT(30)"
+    return policy
+
+
+def test_following_the_labels_reaches_the_goal(tmp_path):
+    """A student that copies the teacher perfectly must succeed. (It once scored 0 %: turn labels in the camera's blind zone.)"""
+    sim = MujocoOfficeSim(905, 0, render_overview=False)
+    ep = make_episode(sim.layout, "route", np.random.default_rng([5, 0]))
+    m = run_episode(sim, ep, "vla", None, 200, record_dir=tmp_path, beta=1.1)
+    sim.close()
+    acts = [json.loads(line)["messages"][-1]["content"][0]["text"][:6] for line in Path(m["jsonl"]).read_text(encoding="utf-8").splitlines()]
+    assert m["sr"] == 1.0, m
+    assert not any({x, y} == {"TURN_L", "TURN_R"} for x, y in zip(acts, acts[1:])), acts
+
+
+def test_expert_records_video_and_dataset(tmp_path):
+    sim = MujocoOfficeSim(100, 1, ego_hw=(240, 320))
+    ep = make_episode(sim.layout, "route", np.random.default_rng(100))
+    m = run_episode(sim, ep, "expert", video=str(tmp_path / "v.mp4"), record_dir=tmp_path / "rec", frame_every=12)
+    sim.close()
+    assert m["sr"] == 1.0 and m["collisions"] == 0 and m["samples"] > 10 and Path(m["video"]).stat().st_size > 50_000, m
+
+
+def test_invalid_answers_are_counted_and_stop_is_obeyed(office, tmp_path):
+    calls = []
+
+    def policy(messages):                                                # only turns, answers nonsense once, then stops
+        calls.append(messages)
+        return "STOP()" if len(calls) > 3 else "nonsense" if len(calls) == 2 else "TURN_LEFT(30)"
+    m = run_episode(*office, "vla", policy, record_dir=tmp_path, ep_index=1)
+    assert m["stopped"] and m["invalid_actions"] == 1 and m["samples"] >= 4
+
+
+def test_loop_guard_breaks_endless_turning(office, tmp_path):
+    m = run_episode(*office, "vla", pingpong(), 60, record_dir=tmp_path, ep_index=2)
+    assert m["loop_breaks"] > 0 and m["path_m"] > 0.3, m
+
+
+def test_loop_guard_can_be_switched_off(office, tmp_path):
+    m = run_episode(*office, "vla", pingpong(), 60, record_dir=tmp_path, ep_index=3, loop_guard=False)
+    assert m["loop_breaks"] == 0

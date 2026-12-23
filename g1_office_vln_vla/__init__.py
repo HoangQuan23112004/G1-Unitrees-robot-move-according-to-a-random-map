@@ -1,1 +1,1 @@
-"""Unitree G1 Unknown-Office Exploration & Navigation with VLN + VLA + Safety Shield."""
+"""Unitree G1 vision-language navigation in simulated buildings."""

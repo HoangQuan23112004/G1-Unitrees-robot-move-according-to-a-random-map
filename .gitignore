@@ -2,6 +2,9 @@
 .venv/
 __pycache__/
 *.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
 .vscode/
 .idea/
 
@@ -16,7 +19,6 @@ __pycache__/
 # Trọng số mô hình: vượt giới hạn 100 MB mỗi file của GitHub
 *.safetensors
 *.tgz
-!/g1_office_vln_vla/results/colab/g1_results_all.tgz
 
 # Khoá và biến môi trường
 .env

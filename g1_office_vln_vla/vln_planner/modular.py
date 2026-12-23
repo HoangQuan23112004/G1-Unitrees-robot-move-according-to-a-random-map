@@ -13,11 +13,12 @@ from typing import List, Optional, Sequence, Set, Tuple
 import numpy as np
 
 from g1_office_vln_vla.perception.object_memory import FUNCTIONS, ROOM_FUNCTION, ObjectInstance, ObjectMemory, function_of, relevance
-from g1_office_vln_vla.perception.occupancy_map import FREE
+from g1_office_vln_vla.perception.grid import FREE
 from g1_office_vln_vla.sim.base import GridGraph, wrap
 
 XY = Tuple[float, float]
-_LABELS = sorted({o for objs in FUNCTIONS.values() for o in objs} | {"plant", "trash can", "round table", "table", "bicycle", "lamp", "bed", "toilet", "door"}, key=len, reverse=True)
+_LABELS = sorted({o for objs in FUNCTIONS.values() for o in objs} | {"plant", "trash can", "round table", "table", "bicycle", "lamp", "bed", "toilet", "door"},
+                 key=len, reverse=True)
 
 
 @dataclass

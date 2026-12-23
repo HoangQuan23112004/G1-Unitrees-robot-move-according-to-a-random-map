@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "g1-office-vln-vla"
+version = "3.0.0"
+description = "Vision-language navigation for a simulated Unitree G1 humanoid"
+readme = "README.md"
+requires-python = ">=3.9"                    # the Habitat environment on Colab is Python 3.9
+license = { file = "LICENSE" }
+dependencies = ["mujoco", "numpy", "scipy", "opencv-python-headless", "imageio-ffmpeg"]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-xdist", "ruff"]
+vla = ["torch", "transformers>=4.57", "peft", "bitsandbytes", "accelerate", "pillow"]      # GPU: training and serving
+
+[tool.setuptools.packages.find]
+include = ["g1_office_vln_vla*"]
+
+[tool.setuptools.package-data]
+g1_office_vln_vla = ["live_demo.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["g1_office_vln_vla/tests"]
+markers = ["slow: closed-loop episodes in the simulator"]
+
+[tool.ruff]
+line-length = 180
+target-version = "py39"
+extend-exclude = ["unitree_mujoco", "g1_office_vln_vla/results", "*.ipynb"]
+
+[tool.ruff.lint.per-file-ignores]
+"g1_office_vln_vla/build_notebook.py" = ["E501"]          # notebook cells hold long shell commands
+
+[tool.ruff.lint]
+select = ["E", "F", "B"]
+ignore = ["E701", "E702", "E731", "E741", "B023", "B905"]      # compact style used throughout; zip(strict=) needs Python 3.10

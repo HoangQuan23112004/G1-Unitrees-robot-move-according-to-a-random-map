@@ -20,8 +20,15 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")
 
 import numpy as np
 
-# office seeds per split; benchmark.py uses the same test range
-SEED0 = {"train": 10_000, "val": 900, "test": 1000}
+SPLITS = {"val": range(900, 1000), "test": range(1000, 10_000), "train": range(10_000, 1_000_000)}      # office seeds
+
+
+def office_seeds(split: str, offset: int, n: int) -> list:
+    """Seeds of n offices. Refuses to run past the end of a split, because the next seeds belong to another one."""
+    allowed = SPLITS[split]
+    if offset < 0 or offset + n > len(allowed):
+        raise ValueError(f"{split} has {len(allowed)} offices; {n} from offset {offset} would leave the split")
+    return list(allowed[offset:offset + n])
 
 
 def job(a: dict) -> list:
@@ -62,6 +69,24 @@ def job(a: dict) -> list:
     return rows
 
 
+def report(args: dict, rows: list, failed: list) -> int:
+    """Print and save the metrics. Returns the exit code: 1 if scenes are missing from the means."""
+    from g1_office_vln_vla.runner import summarize
+    name = f"{args['backend']}/{args['split']}"
+    summary = {t: summarize([r for r in rows if r["task"] == t]) for t in sorted({r["task"] for r in rows})}
+    for t, s in summary.items():
+        print(f"{name} {t} {args['policy']}:", "  ".join(f"{k}={v}" for k, v in s.items()))
+    if failed:
+        print(f"WARNING: {len(failed)} scenes crashed and are not part of the means:", ", ".join(str(f["scene"]) for f in failed))
+    if args["record"]:
+        print("samples recorded:", sum(r.get("samples", 0) for r in rows))
+    out = Path(args["out"])
+    out.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(dict(args=args, summary=summary, failed=failed, episodes=rows), indent=1)
+    (out / f"metrics_{args['backend']}_{args['split']}_{args['policy']}.json").write_text(text, encoding="utf-8")
+    return int(bool(failed))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--backend", choices=["mujoco", "habitat"], default="mujoco")
@@ -89,7 +114,10 @@ def main() -> None:
     a = ap.parse_args()
     n = -(-a.episodes // a.per_scene)
     if a.backend == "mujoco":
-        scenes = [SEED0[a.split] + a.seed_offset + i for i in range(n)]
+        try:
+            scenes = office_seeds(a.split, a.seed_offset, n)
+        except ValueError as e:
+            ap.error(str(e))
     else:
         from g1_office_vln_vla.sim.habitat_office import list_scenes
         names = list_scenes(a.data_dir, "train" if a.split == "train" else "test")
@@ -102,27 +130,22 @@ def main() -> None:
     for i, s in enumerate(scenes):
         m = min(a.per_scene, a.episodes - i * a.per_scene)
         jobs.append(dict(base, scene=s, seed=a.seed_offset + i, tasks=[a.tasks[(i * a.per_scene + j) % len(a.tasks)] for j in range(m)], videos=a.videos if i == 0 else 0))
-    from g1_office_vln_vla.runner import summarize
-    rows, t0 = [], time.time()
+    rows, failed, t0 = [], [], time.time()
     with ProcessPoolExecutor(a.workers, mp_context=get_context("spawn")) as ex:
-        for f in as_completed([ex.submit(job, j) for j in jobs]):
+        futures = {ex.submit(job, j): j["scene"] for j in jobs}
+        for f in as_completed(futures):
             try:
                 rows += f.result()
             except Exception as e:
-                print(f"scene failed: {type(e).__name__}: {e}", flush=True)
+                failed.append(dict(scene=futures[f], error=f"{type(e).__name__}: {e}"))
+                print(f"scene {futures[f]} failed: {type(e).__name__}: {e}", flush=True)
             print(f"\r{len(rows)}/{a.episodes} episodes, {time.time() - t0:.0f}s", end="", flush=True)
     print()
     if not rows:
         sys.exit("every scene failed")
     if len(rows) < a.episodes:
         print(f"WARNING: only {len(rows)} of {a.episodes} episodes finished")
-    summary = {t: summarize([r for r in rows if r["task"] == t]) for t in sorted({r["task"] for r in rows})}
-    for t, s in summary.items():
-        print(f"{a.backend}/{a.split} {t} {a.policy}:", "  ".join(f"{k}={v}" for k, v in s.items()))
-    if a.record:
-        print("samples recorded:", sum(r.get("samples", 0) for r in rows))
-    Path(a.out).mkdir(parents=True, exist_ok=True)
-    (Path(a.out) / f"metrics_{a.backend}_{a.split}_{a.policy}.json").write_text(json.dumps(dict(args=base, summary=summary, episodes=rows), indent=1), encoding="utf-8")
+    sys.exit(report(base, rows, failed))
 
 
 if __name__ == "__main__":

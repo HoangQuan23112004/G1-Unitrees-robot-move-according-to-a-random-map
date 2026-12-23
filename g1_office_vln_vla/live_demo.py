@@ -25,7 +25,7 @@ from typing import Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 
-from g1_office_vln_vla.perception.occupancy_map import FREE, OCCUPIED
+from g1_office_vln_vla.perception.grid import FREE, OCCUPIED
 from g1_office_vln_vla.perception.scan_mapper import PinholeCamera, ScanMapper
 from g1_office_vln_vla.safety.cage import SafetyCage
 from g1_office_vln_vla.sim.base import GridGraph, VLNEpisode, path_length, wrap
@@ -406,9 +406,12 @@ class LiveDemo:
         rows, cols = nav._crop
         o = nav.mapper.origin
         self.shared.state = json.dumps(dict(
-            pose=[round(float(v), 3) for v in self.sim.pose], status=st.status, level=st.level, clearance=round(max(0.0, st.clearance), 2), path=rnd(st.path[::3] + st.path[-1:]),
-            goal=rnd([nav.goal])[0] if nav.goal else None, target=rnd([st.target])[0] if st.target else None, trail=rnd(self.trail[-400:]), remaining=round(path_length(st.path), 1),
-            people=rnd([p["xy"] for p in self.sim.people]), human=round(self.sim.human_distance(), 2) if self.sim.people else None, boxes=rnd(self.sim.boxes.values()), contacts=self.contacts,
+            pose=[round(float(v), 3) for v in self.sim.pose], status=st.status, level=st.level, clearance=round(max(0.0, st.clearance), 2),
+            path=rnd(st.path[::3] + st.path[-1:]),
+            goal=rnd([nav.goal])[0] if nav.goal else None, target=rnd([st.target])[0] if st.target else None, trail=rnd(self.trail[-400:]),
+            remaining=round(path_length(st.path), 1),
+            people=rnd([p["xy"] for p in self.sim.people]), human=round(self.sim.human_distance(), 2) if self.sim.people else None,
+            boxes=rnd(self.sim.boxes.values()), contacts=self.contacts,
             map=self.map_version, extent=[(cols.start - o - .5) * res, (rows.start - o - .5) * res, (cols.stop - o - .5) * res, (rows.stop - o - .5) * res],
             speed=round(self.speed, 2), fps=round(self.fps, 1), notice=self.notice, notice_id=self.notice_id)).encode()
 

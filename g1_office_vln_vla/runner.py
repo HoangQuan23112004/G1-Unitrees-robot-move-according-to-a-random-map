@@ -18,7 +18,7 @@ from g1_office_vln_vla.safety.cage import SafetyCage
 from g1_office_vln_vla.sim.base import VLNEpisode, path_length, resample, wrap
 from g1_office_vln_vla.visualization.render import AMBER, CYAN, GREEN, INK, RED, Dashboard, render_bev, save_mp4
 from g1_office_vln_vla.vla_policy.pixel_goal import PixelGoalRecorder, decision_to_label, parse_action, pixel_to_waypoint
-from g1_office_vln_vla.vln_planner.modular import Decision, ModularNavigator, RouteExpert, lookahead
+from g1_office_vln_vla.vln_planner.modular import Decision, MapPlanner, ModularNavigator, RouteExpert, lookahead
 
 DT = 0.25
 Policy = Callable[[List[Dict]], str]                     # chat messages -> action text
@@ -137,7 +137,8 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
         hit = sim.step(u, DT)
         if hit:
             col += 1
-            mapper.mark_blocked(pose)
+            if not any(np.hypot(h[0] - pose[0], h[1] - pose[1]) < 0.8 for h in mapper.humans):      # people walk on: leave no obstacle behind
+                mapper.mark_blocked(pose, u)
         human_viol += sim.human_distance() < 0.55 and max(abs(u[0]), abs(u[1])) > 0.05      # only while the robot itself moves
         obs = sim.observe()
         trail.append(tuple(obs.pose[:2]))
@@ -167,12 +168,11 @@ def _execute(parsed, pose, depth, cam, mapper):
         return Decision("TURN", yaw=wrap(pose[2] + np.radians(parsed[1])), status="VLA_TURN"), None
     px = int(parsed[1] / 1000 * cam.w), int(parsed[2] / 1000 * cam.h)
     wp = pixel_to_waypoint(parsed[1], parsed[2], pose, depth, cam)
-    helper = ModularNavigator.__new__(ModularNavigator)
-    helper.mapper = mapper
+    planner = MapPlanner(mapper)
     path = []
     for clear_m in (0.36, 0.31, 0.27):                  # map noise can close a narrow door for a moment; the cage still checks the body
-        g = helper._graph(pose, clear_m)
-        path = helper._path(g, wp, 16) if g is not None else []
+        g = planner.graph(pose, clear_m)
+        path = planner.path(g, wp, 16) if g is not None else []
         if len(path) > 2:
             break
     near = lookahead(mapper, pose, path) if len(path) > 2 else wp

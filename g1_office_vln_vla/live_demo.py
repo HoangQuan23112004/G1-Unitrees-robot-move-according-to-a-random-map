@@ -169,6 +169,7 @@ class LiveNavigator:
         yy, xx = np.ogrid[:m.grid_size, :m.grid_size]
         far = (yy - r) ** 2 + (xx - c) ** 2 > (0.9 / m.resolution) ** 2
         m.log_odds[far] = self._floor_plan[far]
+        m.bumps[far] = False
         self._jams = []
         m._cache = None
 
@@ -334,6 +335,9 @@ def make_handler(shared: Shared):
                 pass                                                      # the browser closed the tab
 
         def do_POST(self) -> None:
+            origin = self.headers.get("Origin")
+            if origin and origin.split("//")[-1] != self.headers.get("Host"):      # another web page must not steer the robot
+                return self._send(b"wrong origin", "text/plain", 403)
             try:
                 cmd = json.loads(self.rfile.read(min(4096, int(self.headers.get("Content-Length", 0)))))
                 op = cmd["op"]
@@ -438,7 +442,7 @@ class LiveDemo:
             if hit:
                 self.contacts += 1
                 if self.sim.human_distance() > 0.6:
-                    self.nav.mapper.mark_blocked(self.sim.pose)
+                    self.nav.mapper.mark_blocked(self.sim.pose, u)
             t = time.perf_counter()
             overlay = dict(trail=self.trail[-120:], plan=st.path[::3] + st.path[-1:], target=st.target if self.nav.goal else None)
             self.shared.image("chase", self.sim.render_chase(overlay))

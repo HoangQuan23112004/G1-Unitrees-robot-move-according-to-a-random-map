@@ -43,3 +43,11 @@ def test_gait_keeps_joint_limits():
     g = G1Gait()
     q = np.array([g.advance((.6, 0, .3), .1) for _ in range(60)])
     assert (q[:, [3, 9]] > -0.08).all() and (q[:, [3, 9]] < 2.8).all() and np.ptp(q[:, 0]) > 0.3
+
+
+def test_report_says_when_nothing_is_certified():
+    """People close in from both sides: no command keeps the distance, so the cage stops and must not call that certified."""
+    m = ScanMapper(CAM)
+    m.humans = [(0.3, 0.0, 0.0, -1.2, 0.0), (-0.3, 0.0, 0.0, 1.2, 0.0)]
+    u, rep = SafetyCage().command(m, (0.0, 0.0, 0.0), (2.0, 0.0))
+    assert rep.level == "STOP" and u == (0.0, 0.0, 0.0) and not rep.certified, rep

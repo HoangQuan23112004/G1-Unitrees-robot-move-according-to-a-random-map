@@ -6,46 +6,17 @@ exploration and ObjectNav samples. Route-following labels come from RouteExpert,
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 
-from g1_office_vln_vla.perception.object_memory import FUNCTIONS, ROOM_FUNCTION, ObjectInstance, ObjectMemory, function_of, relevance
+from g1_office_vln_vla.perception.object_memory import ROOM_FUNCTION, ObjectInstance, ObjectMemory, function_of, relevance
 from g1_office_vln_vla.perception.grid import FREE
 from g1_office_vln_vla.sim.base import GridGraph, wrap
+from g1_office_vln_vla.vln_planner.instruction import RoutePlan, parse_instruction
 
 XY = Tuple[float, float]
-_LABELS = sorted({o for objs in FUNCTIONS.values() for o in objs} | {"plant", "trash can", "round table", "table", "bicycle", "lamp", "bed", "toilet", "door"},
-                 key=len, reverse=True)
-
-
-@dataclass
-class RoutePlan:
-    """What the instruction says, in the order in which it matters."""
-    target: Optional[str] = None
-    room: Optional[str] = None
-    turn: Optional[str] = None                 # turn after leaving the first room: left | right | straight
-    door_side: Optional[str] = None            # side of the hallway on which the destination door lies
-    leave_first: bool = False
-
-
-def parse_instruction(text: str) -> RoutePlan:
-    t = text.lower()
-    plan = RoutePlan()
-    # the goal is the object mentioned last ("walk past the plant ... stop next to the sofa"; "find a sofa and stop next to it")
-    hits = [(m.end(), len(o), o) for o in _LABELS for m in re.finditer(rf"\b{re.escape(o)}\b", t)]
-    plan.target = max(hits)[2] if hits else None
-    plan.leave_first = bool(re.search(r"\b(leave|exit|walk out)\b", t))
-    m = re.search(r"\b(?:turn|go) (left|right)\b", t)
-    plan.turn = m.group(1) if m else "straight" if re.search(r"\b(cross|straight across)\b", t) else None
-    m = re.search(r"door(?:way)? on (?:your|the) (left|right)", t)
-    plan.door_side = m.group(1) if m else None
-    m = re.search(r"\b(?:go|walk) into the ([a-z ]+?)(?:,|\.| and\b)", t)
-    plan.room = m.group(1).strip() if m and m.group(1).strip() in ROOM_FUNCTION else None
-    return plan
-
 
 @dataclass
 class Decision:
@@ -74,27 +45,13 @@ def lookahead(mapper, pose, path: Sequence[XY], reach: float = 1.5, clear: float
     return best
 
 
-class ModularNavigator:
-    STOP_DIST = 0.80
+class MapPlanner:
+    """Shortest paths on the part of the online map that is known to be free."""
 
-    def __init__(self, mapper, memory: ObjectMemory, instruction: str, task: str, scan: bool = True) -> None:
-        self.mapper, self.memory, self.task = mapper, memory, task
-        self.plan_text = parse_instruction(instruction) if task != "explore" else RoutePlan()
-        self.scan_left = 2 * np.pi - np.radians(80) if scan else 0.0
-        self._last_yaw: Optional[float] = None
-        self._goal: Optional[Tuple[str, XY]] = None
-        self._banned: List[XY] = []
-        self._door: Optional[Tuple[XY, float]] = None      # where and in which direction the first door was crossed
-        self._trail: List[Tuple[float, float, float, float]] = []
-        self.rejected: Set[int] = set()
-        self._face_steps = 0
-        self.reobservations = 0
-        self._empty = 0
-        self._waited = 0
-        self._unreachable = {}
+    def __init__(self, mapper) -> None:
+        self.mapper = mapper
 
-    # ---- helpers ------------------------------------------------------------------------------------------------------------------
-    def _graph(self, pose, clear_m: float = 0.36) -> Optional[GridGraph]:
+    def graph(self, pose, clear_m: float = 0.36) -> Optional[GridGraph]:
         grid, sdf, _ = self.mapper.grids()
         known = np.argwhere(grid == FREE)
         (r0, c0), (r1, c1) = np.maximum(known.min(0) - 2, 0), known.max(0) + 3
@@ -113,9 +70,32 @@ class ModularNavigator:
         r, c = self.mapper.world_to_grid(*xy)
         return int(r - self._off[0]), int(c - self._off[1])
 
-    def _path(self, g: GridGraph, xy: XY, radius: int = 14) -> List[XY]:
+    def path(self, g: GridGraph, xy: XY, radius: int = 14) -> List[XY]:
         return [self.mapper.grid_to_world(r + self._off[0], c + self._off[1]) for r, c in g.path_to(self._loc(xy), radius)]
 
+
+class ModularNavigator(MapPlanner):
+    STOP_DIST = 0.80
+
+    def __init__(self, mapper, memory: ObjectMemory, instruction: str, task: str, scan: bool = True) -> None:
+        super().__init__(mapper)
+        self.memory, self.task = memory, task
+        self.plan_text = parse_instruction(instruction) if task != "explore" else RoutePlan()
+        self.scan_left = 2 * np.pi - np.radians(80) if scan else 0.0
+        self._last_yaw: Optional[float] = None
+        self._goal: Optional[Tuple[str, XY]] = None
+        self._banned: List[XY] = []
+        self._start: Optional[Tuple[float, float, float]] = None      # pose before the first move, for routes that begin in the hallway
+        self._door: Optional[Tuple[XY, float]] = None      # where and in which direction the first door was crossed
+        self._trail: List[Tuple[float, float, float, float]] = []
+        self.rejected: Set[int] = set()
+        self._face_steps = 0
+        self.reobservations = 0
+        self._empty = 0
+        self._waited = 0
+        self._unreachable = {}
+
+    # ---- where the instruction points to ---------------------------------------------------------------------------------------
     def _track_door(self, pose) -> None:
         """Remember the first doorway: a local minimum of clearance between two wider places."""
         clear = float(self.mapper.grids()[1][self.mapper.world_to_grid(*pose[:2])])
@@ -134,6 +114,12 @@ class ModularNavigator:
     def _language_bias(self, xy: XY) -> float:
         """Agreement (-1..1) of a frontier with the turn / door side named in the instruction."""
         p = self.plan_text
+        if p.door_side and p.turn is None and not p.leave_first and self._start:
+            # the route begins in the hallway: "the first door on your right" is seen from the start pose
+            x, y, yaw = self._start
+            rel, d = np.array([xy[0] - x, xy[1] - y]), 1.0 if p.door_side == "left" else -1.0
+            lateral, along = rel @ [-d * np.sin(yaw), d * np.cos(yaw)], rel @ [np.cos(yaw), np.sin(yaw)]
+            return 0.7 * float(np.clip(lateral / 1.5, -1, 1)) + 0.3 * float(np.clip(along / 2.0, -1, 1))
         if self._door is None:
             return 0.0
         (dx, dy), yaw = self._door
@@ -167,6 +153,7 @@ class ModularNavigator:
 
     # ---- decision ---------------------------------------------------------------------------------------------------------------
     def decide(self, pose, replan_reason: str = "") -> Decision:
+        self._start = self._start or tuple(pose)
         self._track_door(pose)
         if self.scan_left > 0:
             if self._last_yaw is not None:
@@ -177,7 +164,7 @@ class ModularNavigator:
         if replan_reason and self._goal:
             self._banned.append(self._goal[1])
             self._goal = None
-        g = self._graph(pose)
+        g = self.graph(pose)
         if g is None:
             return Decision("TURN", yaw=wrap(pose[2] + 0.7), status="LOOK_AROUND")
         target = self.plan_text.target if self.task != "explore" else None
@@ -203,7 +190,7 @@ class ModularNavigator:
         want = ROOM_FUNCTION.get(self.plan_text.room) if self.plan_text.room else None
         if want and self._wrong_place(it, want) and self._other_options(pose, g):
             return None                                                   # right object, wrong room: keep following the instruction
-        path = self._path(g, it.xy, 18)
+        path = self.path(g, it.xy, 18)
         dist = float(np.hypot(it.xy[0] - pose[0], it.xy[1] - pose[1]))
         at_end = len(path) <= 5
         seen = self.mapper.line_of_sight(tuple(pose[:2]), it.xy, 0.55)
@@ -256,7 +243,7 @@ class ModularNavigator:
                 best, best_cost = it, cost
         if best is None:
             return None
-        path = self._path(g, best.xy, 18)
+        path = self.path(g, best.xy, 18)
         dist = np.hypot(best.xy[0] - pose[0], best.xy[1] - pose[1])
         if len(path) <= 6 or dist < 1.5:
             bearing = float(np.arctan2(best.xy[1] - pose[1], best.xy[0] - pose[0]))
@@ -300,7 +287,7 @@ class ModularNavigator:
             return Decision("STOP", status="NOTHING_LEFT")
         self._empty = self._waited = 0
         self._goal = ("frontier", best.xy)
-        path = self._path(g, best.xy, 8)
+        path = self.path(g, best.xy, 8)
         if len(path) < 3:
             self._banned.append(best.xy)
             return Decision("TURN", yaw=wrap(pose[2] + 0.7), status="LOOK_AROUND")

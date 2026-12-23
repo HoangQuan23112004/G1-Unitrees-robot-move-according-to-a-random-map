@@ -119,7 +119,7 @@ class SafetyCage:
                 if self._certified(self._barriers(mapper, x, people[:0])).all():
                     self._still_s = 0.0
                     return (0.0, 0.0, w), CageReport("OK", "turn", clear, human, True, False, [])
-            return (0.0, 0.0, 0.0), self._report("STOP", "turn blocked", clear, human, True, 0.0, dt, [])
+            return (0.0, 0.0, 0.0), self._report("STOP", "turn blocked", clear, human, False, 0.0, dt, [])
 
         goal = np.asarray(waypoint, float)
         gap = np.hypot(*(goal - x0[:2]))
@@ -148,6 +148,7 @@ class SafetyCage:
             w = np.exp(-(cost - cost.min()) / cfg.temperature)
             mean = np.einsum("n,nkd->kd", w / w.sum(), ctrl)
         ok = self._certified(h)
+        certified = True
         if ok.any():
             k = int(np.argmin(np.where(ok, cost, np.inf)))
             cmd, path = u[k, 0], [tuple(p) for p in x[k, ::2, :2]]
@@ -163,10 +164,11 @@ class SafetyCage:
             score = np.where(good, hb[:, 1].min(-1), -np.inf)
             k = int(np.argmax(score))
             cmd = cand[k, 0] if good.any() else np.zeros(3)
-            level, reason, path = ("BACKUP", "no certified rollout", []) if good.any() else ("STOP", "boxed in", [])
+            certified = bool(good.any())
+            level, reason, path = ("BACKUP", "no certified rollout", []) if certified else ("STOP", "boxed in", [])
         self._mean = np.vstack([mean[1:], mean[-1:]]) * 0.9
         cmd = tuple(float(v) for v in cmd)
-        return cmd, self._report(level, reason, clear, human, True, abs(cmd[0]) + abs(cmd[1]), dt, path, pose)
+        return cmd, self._report(level, reason, clear, human, certified, abs(cmd[0]) + abs(cmd[1]), dt, path, pose)
 
     @staticmethod
     def _reference(x0: np.ndarray, goal: np.ndarray, path) -> Tuple[np.ndarray, np.ndarray]:

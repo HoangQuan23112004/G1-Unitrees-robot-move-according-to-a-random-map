@@ -14,6 +14,7 @@ from typing import List, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
+from g1_office_vln_vla.embodiment import FOOTPRINT
 from g1_office_vln_vla.perception.grid import FREE, OCCUPIED, UNKNOWN
 
 XY = Tuple[float, float]
@@ -66,6 +67,7 @@ class ScanMapper:
         self.min_z, self.max_z, self.max_range = min_z, max_z, max_range_m
         self.log_odds = np.zeros((self.grid_size,) * 2, np.float32)
         self.glass = np.zeros_like(self.log_odds)
+        self.bumps = np.zeros_like(self.log_odds, bool)                       # felt, not seen: later depth images must not erase it
         self.humans: List[Tuple[float, float, float, float, float]] = []      # x, y, time last seen, vx, vy
         self._cache: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]] = None
 
@@ -165,11 +167,14 @@ class ScanMapper:
             good &= np.hypot(gx - pose[0], gy - pose[1]) < 4.0
             self.glass[self._rc(gx[good], gy[good])] += 0.5
 
-    def mark_blocked(self, pose, reach: float = 0.45) -> None:
-        """Bump memory: the robot touched something its sensors did not show."""
-        x, y = pose[0] + reach * np.cos(pose[2]), pose[1] + reach * np.sin(pose[2])
-        r, c = self.world_to_grid(x, y)
-        self.log_odds[r - 1:r + 2, c - 1:c + 2] = 3.5
+    def mark_blocked(self, pose, motion: Sequence[float]) -> None:
+        """Bump memory: the robot touched something its sensors did not show while moving with body velocity `motion` (vx, vy)."""
+        speed = float(np.hypot(motion[0], motion[1]))
+        fx, fy = (motion[0] / speed, motion[1] / speed) if speed > 1e-3 else (1.0, 0.0)
+        reach = max(ox * fx + oy * fy + rad for ox, oy, rad in FOOTPRINT) + self.resolution      # just outside the body on that side
+        cy, sy = np.cos(pose[2]), np.sin(pose[2])
+        r, c = self.world_to_grid(pose[0] + reach * (fx * cy - fy * sy), pose[1] + reach * (fx * sy + fy * cy))
+        self.bumps[max(0, r - 1):r + 2, max(0, c - 1):c + 2] = True
         self._cache = None
 
     # ---- derived maps ------------------------------------------------------------------------------------------------------------
@@ -178,7 +183,7 @@ class ScanMapper:
         if self._cache is None:
             grid = np.full(self.log_odds.shape, UNKNOWN, np.uint8)
             grid[self.log_odds < -0.4] = FREE
-            grid[(self.log_odds > 0.6) | (self.glass > 0.9)] = OCCUPIED
+            grid[(self.log_odds > 0.6) | (self.glass > 0.9) | self.bumps] = OCCUPIED
             dt = lambda m: cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 5) * self.resolution if m.any() else np.full(m.shape, 9.0, np.float32)
             self._cache = grid, dt(grid == OCCUPIED), dt(grid == UNKNOWN)
         return self._cache

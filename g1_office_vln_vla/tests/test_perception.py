@@ -51,3 +51,33 @@ def test_memory_corrects_far_mistakes():
         depth = np.full((CAM.h, CAM.w), float(d), np.float32)
         mem.update([Detection(label, conf, (int(u) - 12, int(v) - 12, int(u) + 12, int(v) + 12))], depth, CAM, pose)
     assert len(mem.items) == 1 and mem.items[0].verified("microwave") and not mem.items[0].verified("printer")
+
+
+def test_bump_is_remembered_where_the_robot_was_pushing():
+    """Sliding sideways into glass used to mark the floor in front of the robot, so it touched the same pane again and again."""
+    m = ScanMapper(CAM)
+    m.update(box_depth((0, 0, 0), []), (0, 0, 0))
+    m.mark_blocked((0.0, 0.0, 0.0), (0.0, -0.25))
+    grid = m.get_discrete_map()
+    assert grid[m.world_to_grid(0.0, -0.30)] == OCCUPIED
+    assert grid[m.world_to_grid(0.45, 0.0)] != OCCUPIED
+
+
+def test_bump_survives_looking_through_glass():
+    """Depth passes through glass and reports free floor behind it: that must not erase what the body felt."""
+    m = ScanMapper(CAM)
+    m.mark_blocked((0.0, 0.0, 0.0), (0.6, 0.0))
+    for _ in range(12):
+        m.update(box_depth((-1.0, 0, 0), []), (-1.0, 0, 0))
+    assert m.get_discrete_map()[m.world_to_grid(0.38, 0.0)] == OCCUPIED
+
+
+def test_two_objects_in_one_image_stay_two_objects():
+    """A microwave on a kitchen counter used to be merged into the counter: neither label ever won, so the robot never stopped at it."""
+    mem, pose = ObjectMemory(), (0.0, 0.0, 0.0)
+    depth = np.full((CAM.h, CAM.w), 2.0, np.float32)
+    counter, microwave = Detection("kitchen counter", .95, (110, 120, 210, 190)), Detection("microwave", .7, (165, 95, 195, 118))
+    for seen in ([counter], [counter, microwave], [microwave, counter], [microwave], [counter, microwave], [microwave, counter]):
+        mem.update(seen, depth, CAM, pose)
+    assert sorted(i.label for i in mem.items) == ["kitchen counter", "microwave"]
+    assert all(i.verified(i.label) for i in mem.items)

@@ -45,6 +45,11 @@ class VLNEpisode:
     goal_points: List[XY] = field(default_factory=list)      # outline of every valid goal instance
     reference_path: List[XY] = field(default_factory=list)   # privileged shortest path
     shortest_m: float = 0.0
+    goal_box: Optional[Tuple[float, float, float, float]] = None     # room of the goal (x0, y0, x1, y1): being close behind a wall does not count
+
+    def in_goal_room(self, x: float, y: float) -> bool:
+        b = self.goal_box
+        return b is None or (b[0] <= x <= b[2] and b[1] <= y <= b[3])
 
 
 def wrap(a):
@@ -111,6 +116,12 @@ class GridGraph:
         reach = np.isfinite(self.dist)
         self.goal_idx = np.where(self.idx >= 0, np.where(reach[np.maximum(self.idx, 0)], self.idx, -1), -1)
         return True
+
+    def end_inside(self, rc0: Tuple[int, int], rc1: Tuple[int, int]) -> None:
+        """After solve(): paths may only end between these two corners, so that a goal is not approached from behind its wall."""
+        keep = np.zeros(self.shape, bool)
+        keep[max(0, rc0[0]):rc1[0] + 1, max(0, rc0[1]):rc1[1] + 1] = True
+        self.goal_idx = np.where(keep, self.goal_idx, -1)
 
     def cost_to(self, rc: Tuple[int, int], radius: int = 6) -> float:
         k = self.nearest(rc, radius, True)

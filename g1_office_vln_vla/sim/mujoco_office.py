@@ -36,9 +36,9 @@ class MujocoOfficeSim:
 
     def __init__(self, seed: int = 0, n_people: int = 1, ego_hw=(360, 480), chase_hw=(450, 800), top_hw=(270, 480),
                  render_overview: bool = True, detector_noise: bool = True, n_props: int = 0,
-                 people_yield: bool = True) -> None:
-        self.layout: OfficeLayout = generate_office(seed)
-        self.scene_id = f"office_{seed:04d}"
+                 people_yield: bool = True, version: int = 1) -> None:
+        self.layout: OfficeLayout = generate_office(seed, version=version)
+        self.scene_id = f"office{'' if version == 1 else version}_{seed:04d}"
         self.rng = np.random.default_rng([seed, 77])
         self.noise, self.overview = detector_noise, render_overview
         self.people_yield = people_yield                       # False: people keep their line and speed and never make way

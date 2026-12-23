@@ -48,7 +48,8 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
                 record_dir: Optional[str] = None, ep_index: int = 0, beta: float = 0.0, use_cage: bool = True, seed: int = 0,
                 success_m: float = 1.0, frame_every: int = 1, use_map: bool = True, loop_guard: bool = True,
                 map_parts: Sequence[str] = MAP_PARTS, barrier: str = "hard") -> Dict:
-    """policy: "modular" (zero-shot), "expert" (privileged teacher) or "vla".
+    """policy: "modular" (zero-shot, v3), "follower" (the same, but it really follows the route in the text),
+    "expert" (privileged teacher) or "vla".
 
     With policy="vla" and record_dir set this is DAgger: the model drives (the expert takes over with probability
     beta at each decision) and every visited state is labelled by the expert.
@@ -61,8 +62,8 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
     obs = sim.reset(ep)
     cam = PinholeCamera(obs.depth.shape, sim.hfov_deg, sim.camera_height, sim.camera_pitch, 0.08)
     mapper, memory, cage = ScanMapper(cam), ObjectMemory(), SafetyCage(CageConfig(barrier=barrier), seed=seed)
-    nav = ModularNavigator(mapper, memory, ep.instruction, ep.task, scan=policy != "vla" and not record_dir)
-    expert = RouteExpert(sim.layout, ep.goal_points) if ep.task == "route" else None
+    nav = ModularNavigator(mapper, memory, ep.instruction, ep.task, scan=policy != "vla" and not record_dir, follow_route=policy == "follower")
+    expert = RouteExpert(sim.layout, ep.goal_points, box=ep.goal_box) if ep.task == "route" else None
     if record_dir or policy == "vla":
         rec = PixelGoalRecorder(record_dir or Path(video or "runs/vla").with_suffix(""), sim.scene_id, ep_index, cam)
     trail, frames = [tuple(obs.pose[:2])], []
@@ -76,7 +77,7 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
     col = human_viol = human_near = invalid = 0
     min_human = sim.human_distance()
     levels = {"OK": 0, "SLOWED": 0, "BACKUP": 0, "STOP": 0}
-    min_clear, oracle, stopped, status = 9.0, goal_distance(ep, obs.pose), False, ""
+    min_clear, oracle, stopped, status = 9.0, goal_distance(ep, obs.pose) if ep.in_goal_room(*obs.pose[:2]) else np.inf, False, ""
     turn_steps, turns, forced = 0, [], 0
     every = 3 if policy == "vla" else 2
     step = 0
@@ -91,8 +92,8 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
             teacher = expert.decide(pose, mapper) if expert and (policy == "expert" or record_dir) else None
             if teacher is None and (policy != "vla" or record_dir):
                 teacher = nav.decide(pose, "stuck" if blocked else "")
-            if policy in ("modular", "expert"):
-                decision = nav.decide(pose, "stuck" if blocked else "") if policy == "modular" and expert and record_dir else teacher
+            if policy != "vla":
+                decision = nav.decide(pose, "stuck" if blocked else "") if policy in ("modular", "follower") and expert and record_dir else teacher
             label = decision_to_label(teacher, pose, obs.depth, cam) if record_dir else None
             if policy == "vla" or record_dir:
                 flipped = policy_map(pose, True) if record_dir else None
@@ -154,14 +155,15 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
         obs = sim.observe()
         trail.append(tuple(obs.pose[:2]))
         min_clear = min(min_clear, sim.clearance())
-        oracle = min(oracle, goal_distance(ep, obs.pose))
+        if ep.in_goal_room(*obs.pose[:2]):
+            oracle = min(oracle, goal_distance(ep, obs.pose))
     walked, ne = path_length(trail), goal_distance(ep, obs.pose)
     m = dict(scene=sim.scene_id, episode=ep_index, task=ep.task, policy=policy, instruction=ep.instruction, steps=step + 1, stopped=stopped, status=status,
              path_m=round(walked, 2), collisions=col, human_violations=int(human_viol), human_near_steps=int(human_near),
              min_human_m=round(float(min_human), 3), min_clearance_m=round(float(min_clear), 3),
              coverage=round(coverage(sim, mapper), 4), cage=levels, invalid_actions=invalid, loop_breaks=forced, reobservations=nav.reobservations)
     if ep.goal_points:
-        ok = stopped and ne <= success_m
+        ok = stopped and ne <= success_m and ep.in_goal_room(*obs.pose[:2])
         m.update(goal=ep.goal_label, ne_m=round(ne, 2), sr=float(ok), sr3=float(stopped and ne <= 3.0), osr=float(oracle <= success_m),
                  spl=round(float(ok) * ep.shortest_m / max(walked, ep.shortest_m, 1e-6), 4), ndtw=round(ndtw(trail, ep.reference_path), 4))
     if record_dir:
@@ -248,7 +250,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--seed", type=int, default=100)
     ap.add_argument("--task", default="route", choices=["route", "object", "explore"])
-    ap.add_argument("--policy", default="modular", choices=["modular", "expert"])
+    ap.add_argument("--policy", default="modular", choices=["modular", "follower", "expert"])
+    ap.add_argument("--office-version", type=int, choices=[1, 2], default=1)
     ap.add_argument("--steps", type=int, default=400)
     ap.add_argument("--people", type=int, default=1)
     ap.add_argument("--video")
@@ -256,7 +259,7 @@ def main() -> None:
     a = ap.parse_args()
     from g1_office_vln_vla.sim.mujoco_office import MujocoOfficeSim
     from g1_office_vln_vla.sim.office_layout import make_episode
-    sim = MujocoOfficeSim(a.seed, a.people, render_overview=bool(a.video))
+    sim = MujocoOfficeSim(a.seed, a.people, render_overview=bool(a.video), version=a.office_version)
     ep = make_episode(sim.layout, a.task, np.random.default_rng(a.seed))
     print(json.dumps(run_episode(sim, ep, a.policy, max_steps=a.steps, video=a.video, record_dir=a.record), indent=2))
     sim.close()

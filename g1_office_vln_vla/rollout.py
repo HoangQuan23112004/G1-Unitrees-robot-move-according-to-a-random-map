@@ -15,6 +15,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from multiprocessing import get_context
 from pathlib import Path
+from typing import Optional
 
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 
@@ -43,7 +44,7 @@ def job(a: dict) -> list:
     if a["backend"] == "mujoco":
         from g1_office_vln_vla.sim.mujoco_office import MujocoOfficeSim
         from g1_office_vln_vla.sim.office_layout import make_episode
-        sim = MujocoOfficeSim(k, a["people"], render_overview=video, people_yield=not a["people_fixed"])
+        sim = MujocoOfficeSim(k, a["people"], render_overview=video, people_yield=not a["people_fixed"], version=a["office_version"])
         new = lambda t, rng: make_episode(sim.layout, t, rng)
     else:
         from g1_office_vln_vla.sim.habitat_office import HabitatOfficeSim
@@ -67,7 +68,8 @@ def job(a: dict) -> list:
         path = str(Path(a["out"]) / f"{sim.scene_id}_{i}_{task}_{a['policy']}.mp4") if i < a["videos"] else None
         m = run_episode(sim, ep, policy, vla, a["steps"], a["perturb"], path, a["record"], i + a["ep_offset"], a["beta"],
                         not a["no_cage"], a["seed"], use_map=not a["no_map"], loop_guard=not a["no_loop_guard"], map_parts=a["map_parts"], barrier=a["barrier"])
-        rows.append(dict(m, wording=a["wording"]))
+        items = getattr(sim.layout, "items", None) or getattr(sim, "items", [])
+        rows.append(dict(m, wording=a["wording"], same_kind=sum(i.label == ep.goal_label for i in items)))     # 1: the goal is the only object of its kind
     sim.close()
     return rows
 
@@ -90,17 +92,40 @@ def report(args: dict, rows: list, failed: list) -> int:
     return int(bool(failed))
 
 
-def run_jobs(jobs: list, workers: int) -> tuple:
-    """Run the jobs in parallel. Returns (rows, failed); a scene that crashes does not stop the others."""
-    rows, failed, t0, total = [], [], time.time(), sum(len(j["tasks"]) for j in jobs)
+def run_jobs(jobs: list, workers: int, log: Optional[Path] = None) -> tuple:
+    """Run the jobs in parallel. Returns (rows, failed); a scene that crashes does not stop the others.
+
+    With `log`, finished jobs are written to that file at once and are not repeated when the same command is started again
+    (Colab may disconnect in the middle of a long run). Jobs are recognised by all options that change their result."""
+    rows, failed, t0 = [], [], time.time()
+    key = lambda j: json.dumps({k: v for k, v in j.items() if k not in ("workers", "url", "episodes")}, sort_keys=True)
+    if log and log.exists():
+        done, text = {}, log.read_text(encoding="utf-8")
+        for line in text.splitlines():
+            try:
+                d = json.loads(line)
+                done[d["job"]] = d["rows"]
+            except ValueError:                                              # cut off while it was written: that job runs again
+                print("ignored an incomplete line in", log.name, flush=True)
+        if text and not text.endswith("\n"):
+            with log.open("a", encoding="utf-8") as h:
+                h.write("\n")
+        rows = [r for j in jobs for r in done.get(key(j), [])]
+        jobs = [j for j in jobs if key(j) not in done]
+        print(f"{len(rows)} episodes were already finished", flush=True)
+    total = len(rows) + sum(len(j["tasks"]) for j in jobs)
     with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as ex:
-        futures = {ex.submit(job, j): j["scene"] for j in jobs}
+        futures = {ex.submit(job, j): j for j in jobs}
         for f in as_completed(futures):
             try:
-                rows += f.result()
+                new = f.result()
+                rows += new
+                if log:
+                    with log.open("a", encoding="utf-8") as h:
+                        h.write(json.dumps(dict(job=key(futures[f]), rows=new)) + "\n")
             except Exception as e:
-                failed.append(dict(scene=futures[f], error=f"{type(e).__name__}: {e}"))
-                print(f"scene {futures[f]} failed: {type(e).__name__}: {e}", flush=True)
+                failed.append(dict(scene=futures[f]["scene"], error=f"{type(e).__name__}: {e}"))
+                print(f"scene {futures[f]['scene']} failed: {type(e).__name__}: {e}", flush=True)
             print(f"\r{len(rows)}/{total} episodes, {time.time() - t0:.0f}s", end="", flush=True)
     print()
     return rows, failed
@@ -111,11 +136,12 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--backend", choices=["mujoco", "habitat"], default="mujoco")
     ap.add_argument("--data-dir", default="/content/habitat_data/replica_cad")
     ap.add_argument("--split", choices=["train", "val", "test"], default="test")
-    ap.add_argument("--policy", choices=["expert", "modular", "vla"], default="modular")
+    ap.add_argument("--policy", choices=["expert", "modular", "follower", "vla"], default="modular")
     ap.add_argument("--tasks", nargs="+", default=["route"], help="cycled over the episodes of a scene")
     ap.add_argument("--episodes", type=int, default=24)
     ap.add_argument("--per-scene", type=int, default=3)
     ap.add_argument("--steps", type=int, default=300)
+    ap.add_argument("--office-version", type=int, choices=[1, 2], default=1, help="1: offices of the published results; 2: the route instruction is needed (see office_layout.py)")
     ap.add_argument("--people", type=int, default=1)
     ap.add_argument("--record")
     ap.add_argument("--beta", type=float, default=0.0)

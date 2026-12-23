@@ -1,4 +1,7 @@
-"""Builds colab_g1_vln_v2.ipynb. The package itself is embedded, so notebook and local code can never drift apart.
+"""Builds the Colab notebooks. The package itself is embedded, so notebook and local code can never drift apart.
+
+  colab_g1_vln_v2.ipynb          data, training, DAgger, evaluation
+  colab_g1_language_eval.ipynb   does the trained LoRA use the instruction? (no training)
 
     python -m g1_office_vln_vla.build_notebook
 """
@@ -17,6 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 NOTEBOOK = ROOT / "colab_g1_vln_v2.ipynb"
+LANGUAGE_NOTEBOOK = ROOT / "colab_g1_language_eval.ipynb"
 SKIP = {"__pycache__", "results", "runs"}
 
 
@@ -26,9 +30,9 @@ def package_files() -> dict:
     return {f"{ROOT.name}/{p.relative_to(ROOT).as_posix()}": p.read_bytes() if p.suffix == ".png" else p.read_text(encoding="utf-8").encode() for p in sorted(paths)}
 
 
-def stale_files() -> list:
+def stale_files(notebook: Path = NOTEBOOK) -> list:
     """Files that differ between the notebook and this folder."""
-    text = "".join("".join(c["source"]) for c in json.loads(NOTEBOOK.read_text(encoding="utf-8"))["cells"])
+    text = "".join("".join(c["source"]) for c in json.loads(notebook.read_text(encoding="utf-8"))["cells"])
     blob = re.search(r'b64decode\("""\n(.*?)\n"""', text, re.S)
     with zipfile.ZipFile(io.BytesIO(base64.b64decode(blob[1]))) as z:
         packed = {n: z.read(n) for n in z.namelist()}
@@ -209,16 +213,130 @@ show(RUNS / "eval_final", 4)
 ]
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--check", action="store_true", help="only report whether the notebook is out of date")
-    if ap.parse_args().check:
-        stale = stale_files()
-        sys.exit("notebook is out of date: " + ", ".join(stale) if stale else 0)
+LANGUAGE_CELLS = [
+    (MD, """
+# VLA có dùng câu chỉ dẫn không? Đo loraB với ba loại câu
+
+Cùng toà nhà, điểm xuất phát, đích và nhiễu cảm biến; chỉ câu chữ thay đổi:
+
+| Loại câu | Ví dụ |
+|---|---|
+| `full` | *Leave the room, turn left into the hallway, take the second door on the right, and stop next to the sofa.* |
+| `label_only` | *Go to the sofa.* |
+| `lr_swapped` | câu gốc, đổi chỗ left và right |
+
+**Cách đọc.** Nếu VLA làm theo lộ trình, SR phải giảm khi chỉ còn tên vật hoặc khi đảo trái/phải. So theo cặp *giữa ba loại câu* là kết quả chính.
+Văn phòng v2 lặp lại loại phòng nên chỉ lộ trình phân biệt được các vật giống nhau. loraB được train trên văn phòng v1, nên SR thấp ở v2 có thể chỉ do lệch phân bố: đừng so SR giữa v1 và v2.
+Các nhóm `unique`, `repeated`, `changed` đã được định trước khi đo.
+
+Chạy lần lượt từ trên xuống, **Runtime → L4 GPU**. Không train gì. Mục 3 là lượt chạy thử Habitat: hỏng thì notebook dừng ở đó, trước các bước tốn GPU.
+"""),
+    (CODE, """
+#@title 1. Kiểm tra GPU, chọn nơi lưu
+import json, os, subprocess, sys, time
+from pathlib import Path
+SAVE_TO_DRIVE = True  #@param {type:"boolean"}
+print(subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"], capture_output=True, text=True, check=True).stdout)
+if SAVE_TO_DRIVE:                                    # Colab ngắt giữa chừng thì chạy lại mục 1-6: các lượt đã xong không chạy lại
+    from google.colab import drive
+    drive.mount("/content/drive")
+RUNS = Path("/content/drive/MyDrive/g1_language_eval" if SAVE_TO_DRIVE else "/content/language_eval")
+RUNS.mkdir(parents=True, exist_ok=True)
+os.environ.update(RUNS=str(RUNS), MUJOCO_GL="egl", PYTHONPATH="/content")
+# Colab không khai báo driver EGL của NVIDIA: thiếu file này mô phỏng render bằng CPU, chậm hơn ~15 lần
+icd = Path("/usr/share/glvnd/egl_vendor.d/10_nvidia.json")
+icd.parent.mkdir(parents=True, exist_ok=True)
+icd.write_text('{"file_format_version":"1.0.0","ICD":{"library_path":"libEGL_nvidia.so.0"}}')
+def sh(cmd):
+    \"\"\"Chạy lệnh, in kết quả ngay, dừng notebook nếu lệnh hỏng.\"\"\"
+    p = subprocess.Popen(["bash", "-o", "pipefail", "-c", cmd], cwd="/content", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    for line in p.stdout:
+        if "MeshTools" not in line and "SceneDataset" not in line:
+            print(line, end="", flush=True)
+    if p.wait():
+        raise RuntimeError(f"lệnh hỏng (mã {p.returncode}): {cmd}")
+print("Kết quả lưu tại:", RUNS)
+"""),
+    (CODE, """
+#@title 2. Cài thư viện, tải mô hình G1, giải nén mã nguồn và chạy test
+%%PACKAGE%%
+sh("pip install -q mujoco peft bitsandbytes accelerate imageio-ffmpeg pytest pytest-xdist && pip install -q -U 'transformers>=4.57'")
+sh("test -d unitree_mujoco || (git clone -q --depth 1 --filter=blob:none --sparse https://github.com/unitreerobotics/unitree_mujoco && cd unitree_mujoco && git sparse-checkout set unitree_robots/g1)")
+sh("python -m pytest -q -n 4 g1_office_vln_vla/tests")
+"""),
+    next((k, c.replace("#@title 3. Cài Habitat-Sim + ReplicaCAD (cảnh quang thực)", "#@title 3a. Cài Habitat-Sim + ReplicaCAD")) for k, c in CELLS if "#@title 3." in c),
+    (CODE, """
+#@title 3b. Chạy thử Habitat với các tuỳ chọn mới (chưa từng chạy trên máy nào): hỏng thì dừng ở đây
+HAB = "MUJOCO_GL=disable /opt/hab_env/bin/python -m g1_office_vln_vla.rollout --backend habitat --split train --policy modular --episodes 1 --per-scene 1 --workers 1"
+for tag, extra in (("yield", ""), ("fixed", "--people-fixed --barrier none"), ("wording", "--wording label_only --map-parts geometry")):
+    sh(f"{HAB} --steps 120 {extra} --out /content/smoke/{tag}")
+    d = json.loads(Path(f"/content/smoke/{tag}/metrics_habitat_train_modular.json").read_text())
+    e = d["episodes"][0]
+    assert not d["failed"] and e["min_human_m"] < 99 and "human_near_steps" in e and e["same_kind"] >= 1 and e["path_m"] > 0.5, e
+    print(tag, "OK:", {k: e[k] for k in ("instruction", "steps", "path_m", "min_human_m", "human_near_steps", "collisions", "same_kind")})
+"""),
+    (CODE, """
+#@title 4. Lấy loraB (file g1_loraB.tgz trong thư mục checkpoints trên máy, khoảng 100 MB)
+LORA_TGZ = "/content/drive/MyDrive/g1_loraB.tgz"  #@param {type:"string"}
+import tarfile
+tgz = Path(LORA_TGZ)
+if not tgz.exists():
+    from google.colab import files
+    print("Không thấy", tgz, "- hãy chọn file g1_loraB.tgz trên máy")
+    tgz = Path("/content") / next(iter(files.upload()))
+with tarfile.open(tgz) as t:
+    t.extractall("/content/lora", filter="data")
+LORA = next(Path("/content/lora").rglob("adapter_config.json")).parent
+print(LORA, json.loads((LORA / "adapter_config.json").read_text())["base_model_name_or_path"])
+"""),
+    (CODE, """
+#@title 5. Bật VLA và chạy thử trên 2 văn phòng val
+sys.path.insert(0, "/content")
+from g1_office_vln_vla.vla_policy.client import RemotePolicy
+def alive():
+    try:
+        return RemotePolicy().status()
+    except OSError:
+        return None
+if not alive():
+    server = subprocess.Popen([sys.executable, "-m", "g1_office_vln_vla.vla_policy.serve", "--adapter", str(LORA), "--no-4bit"], cwd="/content", stdout=open("/tmp/server.log", "w"), stderr=subprocess.STDOUT)
+    end = time.time() + 900
+    while not alive():
+        if server.poll() is not None or time.time() > end:
+            raise RuntimeError("Server không chạy:\\n" + open("/tmp/server.log").read()[-3000:])
+        time.sleep(2)
+print("Server:", alive())
+sh("python -m g1_office_vln_vla.language_ablation --split val --policy vla --n 2 --workers 6 --out /content/smoke/vla")
+rows = json.loads(Path("/content/smoke/vla/language_val_vla_v1.json").read_text())["episodes"]
+assert sum(r["invalid_actions"] for r in rows) <= 3, "VLA trả lời sai cú pháp: LoRA hoặc prompt không khớp"
+print("OK. Độ trễ:", alive())
+"""),
+    (CODE, """
+#@title 6. Đo chính: văn phòng test 3000 trở đi (chưa từng dùng), v1 rồi v2
+N = 100  #@param {type:"integer"}
+WORKERS = 16  #@param {type:"integer"}
+for version in (1, 2):
+    t = time.time()
+    sh(f"python -m g1_office_vln_vla.language_ablation --split test --seed-offset 2000 --n {N} --office-version {version} --policy vla --workers {WORKERS} --out $RUNS | tr '\\\\r' '\\\\n' | grep -v episodes,")
+    print(f"=== v{version}: {(time.time() - t) / 60:.0f} phút. Độ trễ:", alive())
+"""),
+    (CODE, """
+#@title 7. Gói kết quả để tải về
+sh("nvidia-smi --query-gpu=name --format=csv,noheader > $RUNS/gpu.txt; cd $RUNS && tar czf /content/g1_language_eval.tgz *.json *.jsonl gpu.txt && ls -la /content/g1_language_eval.tgz")
+if alive():
+    server.terminate(); server.wait()
+from google.colab import files
+files.download("/content/g1_language_eval.tgz")
+"""),
+]
+NOTEBOOKS = {NOTEBOOK: CELLS, LANGUAGE_NOTEBOOK: LANGUAGE_CELLS}
+
+
+def write(path: Path, source: list) -> None:
     blob = "\n".join(textwrap.wrap(package_b64(), 200))
     unpack = f'import base64, io, zipfile\nzipfile.ZipFile(io.BytesIO(base64.b64decode("""\n{blob}\n"""))).extractall("/content")'
     cells = []
-    for i, (kind, src) in enumerate(CELLS):
+    for i, (kind, src) in enumerate(source):
         src = src.strip("\n").replace("%%PACKAGE%%", unpack)
         if "\n%%bash\n" in src:                                          # a cell magic must be the first line
             title, rest = src.split("\n%%bash\n", 1)
@@ -228,8 +346,18 @@ def main() -> None:
             c.update(outputs=[], execution_count=None, metadata={"cellView": "form"} if i == 2 else {})
         cells.append(c)
     nb = dict(cells=cells, nbformat=4, nbformat_minor=5, metadata=dict(accelerator="GPU", colab=dict(gpuType="L4", provenance=[]), kernelspec=dict(name="python3", display_name="Python 3")))
-    NOTEBOOK.write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(NOTEBOOK, f"{NOTEBOOK.stat().st_size / 1024:.0f} KB")
+    path.write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(path, f"{path.stat().st_size / 1024:.0f} KB")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--check", action="store_true", help="only report whether the notebooks are out of date")
+    if ap.parse_args().check:
+        stale = sorted({f for nb in NOTEBOOKS for f in stale_files(nb)})
+        sys.exit("notebooks are out of date: " + ", ".join(stale) if stale else 0)
+    for path, source in NOTEBOOKS.items():
+        write(path, source)
 
 
 if __name__ == "__main__":

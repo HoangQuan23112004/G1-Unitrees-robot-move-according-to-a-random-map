@@ -1,6 +1,10 @@
 """Modular VLN navigator: instruction -> sub-goals -> frontier / object / stop decisions on the online map.
 
-Uses only what the robot has perceived. It is (a) a zero-shot agent of its own and (b) the realizable teacher for
+Uses only what the robot has perceived. With follow_route=True (policy "follower") the turn, the side and the number of the door
+are followed by route.py. Without it (policy "modular", the v3 baseline) they have no effect in practice: _track_door almost
+never recognises the first doorway, so _language_bias stays 0. That is kept as it is, because published numbers depend on it.
+
+It is (a) a zero-shot agent of its own and (b) the realizable teacher for
 exploration and ObjectNav samples. Route-following labels come from RouteExpert, which is privileged.
 """
 
@@ -15,6 +19,7 @@ from g1_office_vln_vla.perception.object_memory import ROOM_FUNCTION, ObjectInst
 from g1_office_vln_vla.perception.grid import FREE
 from g1_office_vln_vla.sim.base import GridGraph, wrap
 from g1_office_vln_vla.vln_planner.instruction import RoutePlan, parse_instruction
+from g1_office_vln_vla.vln_planner.route import FREE_SEARCH, HALL, LEAVE, ROOM, RouteTracker
 
 XY = Tuple[float, float]
 
@@ -77,10 +82,11 @@ class MapPlanner:
 class ModularNavigator(MapPlanner):
     STOP_DIST = 0.80
 
-    def __init__(self, mapper, memory: ObjectMemory, instruction: str, task: str, scan: bool = True) -> None:
+    def __init__(self, mapper, memory: ObjectMemory, instruction: str, task: str, scan: bool = True, follow_route: bool = False) -> None:
         super().__init__(mapper)
         self.memory, self.task = memory, task
         self.plan_text = parse_instruction(instruction) if task != "explore" else RoutePlan()
+        self.route = RouteTracker(mapper, self.plan_text) if follow_route and task == "route" else None
         self.scan_left = 2 * np.pi - np.radians(80) if scan else 0.0
         self._last_yaw: Optional[float] = None
         self._goal: Optional[Tuple[str, XY]] = None
@@ -147,6 +153,8 @@ class ModularNavigator(MapPlanner):
     # ---- decision ---------------------------------------------------------------------------------------------------------------
     def decide(self, pose, replan_reason: str = "") -> Decision:
         self._track_door(pose)
+        if self.route:
+            self.route.update(pose)
         if self.scan_left > 0:
             if self._last_yaw is not None:
                 self.scan_left -= abs(wrap(pose[2] - self._last_yaw))
@@ -160,8 +168,14 @@ class ModularNavigator(MapPlanner):
         if g is None:
             return Decision("TURN", yaw=wrap(pose[2] + 0.7), status="LOOK_AROUND")
         target = self.plan_text.target if self.task != "explore" else None
+        stage = self.route.stage if self.route else FREE_SEARCH
+        for spot in self.route.entrance() if stage == HALL else ():
+            path = self.path(g, spot, 6)
+            if len(path) > 2:
+                self._goal = ("door", spot)
+                return Decision("GOAL", lookahead(self.mapper, pose, path), path=path, status="TO_DOOR", target_xy=tuple(self.route.door))
 
-        if target:
+        if target and stage in (ROOM, FREE_SEARCH):
             found = self._approach(pose, g, target)
             if found is not None:
                 return found
@@ -172,6 +186,8 @@ class ModularNavigator(MapPlanner):
 
     def _approach(self, pose, g, target) -> Optional[Decision]:
         cands = [i for i in self.memory.find(target) if i.oid not in self.rejected and (i.label == target or i.share(target) > 0.3)]
+        if self.route and self.route.stage == ROOM:
+            cands = [i for i in cands if self.route.in_room(i.xy)]
         if not cands:
             self._face_steps = 0
             return None
@@ -227,7 +243,7 @@ class ModularNavigator(MapPlanner):
         best, best_cost = None, 6.0
         for it in self.memory.items:
             fn = function_of(it.label)
-            if it.inspected or fn is None or it.views < 2:
+            if it.inspected or fn is None or it.views < 2 or self.route and self.route.stage == ROOM and not self.route.in_room(it.xy):
                 continue
             rel = 1.0 if fn == want else relevance(target, fn)
             cost = g.cost_to(self._loc(it.xy), 18) - 1.5 * self._language_bias(it.xy)
@@ -249,6 +265,12 @@ class ModularNavigator(MapPlanner):
 
     def _explore(self, pose, g) -> Decision:
         fronts = self.mapper.frontiers()
+        stage = self.route.stage if self.route else FREE_SEARCH
+        if stage == ROOM:
+            fronts = [f for f in fronts if self.route.in_room(f.xy, 0.1)]
+            if not any(np.isfinite(g.cost_to(self._loc(f.xy), 8)) for f in fronts):
+                self.route.give_up()                                      # the whole room was seen and the target is not in it
+                return self.decide(pose)
         for allow_banned in (False, True):
             best, best_s = None, -1e9
             for f in fronts:
@@ -259,7 +281,9 @@ class ModularNavigator(MapPlanner):
                     continue
                 s = 1.1 * min(1.0, f.gain_m2 / 3.5) + 0.25 * min(1.0, f.length_m / 1.5) - 0.16 * geo
                 s -= 0.10 * abs(wrap(np.arctan2(f.xy[1] - pose[1], f.xy[0] - pose[0]) - pose[2]))
-                if self.task != "explore":
+                if stage == HALL:
+                    s += 2.5 * self.route.progress(f.xy)
+                elif self.task != "explore" and stage != LEAVE:
                     sem, masked = self._semantic(f.xy)
                     s += 1.0 * sem - 1.2 * masked + 1.3 * self._language_bias(f.xy)
                 if self._goal and self._goal[0] == "frontier" and np.hypot(f.xy[0] - self._goal[1][0], f.xy[1] - self._goal[1][1]) < 0.8:
@@ -289,12 +313,13 @@ class ModularNavigator(MapPlanner):
 class RouteExpert:
     """Privileged teacher for VLN routes: shortest path on the ground-truth floor plan. Never used at test time."""
 
-    def __init__(self, layout, goal_points: List[XY], stop_dist: float = 0.75) -> None:
+    def __init__(self, layout, goal_points: List[XY], stop_dist: float = 0.75, box=None) -> None:
         self.layout, self.goals, self.stop = layout, goal_points, stop_dist
+        self.box = box                                                    # room of the goal, see VLNEpisode.goal_box
 
     def _path(self, pose, mapper) -> List[XY]:
         lay = self.layout
-        path = lay.shortest(tuple(pose[:2]), self.goals)
+        path = lay.shortest(tuple(pose[:2]), self.goals, self.box) if self.box else lay.shortest(tuple(pose[:2]), self.goals)
         if mapper is None or len(path) < 4:
             return path
         seen = mapper.grids()[1]
@@ -306,6 +331,8 @@ class RouteExpert:
         g = GridGraph(sdf > 0.37, sdf, lay.res)
         if not g.solve(lay.to_rc(*pose[:2])):
             return path
+        if self.box:
+            g.end_inside(lay.to_rc(*self.box[:2]), lay.to_rc(*self.box[2:]))
         best = min(self.goals, key=lambda p: g.cost_to(lay.to_rc(*p), 18))
         return [lay.to_xy(*rc) for rc in g.path_to(lay.to_rc(*best), 18)] or path
 
@@ -314,7 +341,8 @@ class RouteExpert:
         d = np.hypot(q[:, 0] - pose[0], q[:, 1] - pose[1])
         near = tuple(q[int(d.argmin())])
         path = self._path(pose, mapper)
-        if d.min() < self.stop or len(path) <= 3:
+        inside = self.box is None or (self.box[0] <= pose[0] <= self.box[2] and self.box[1] <= pose[1] <= self.box[3])
+        if inside and (d.min() < self.stop or len(path) <= 3):
             bearing = float(np.arctan2(near[1] - pose[1], near[0] - pose[0]))
             if abs(wrap(bearing - pose[2])) > 0.6:
                 return Decision("TURN", yaw=bearing, status="FACE_TARGET", target_xy=near)

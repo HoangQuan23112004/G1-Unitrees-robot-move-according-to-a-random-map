@@ -26,18 +26,25 @@ def _text(img, s, org, col=INK, scale=0.45, thick=1, shadow=True) -> None:
     cv2.putText(img, s, org, cv2.FONT_HERSHEY_SIMPLEX, scale, col, thick, cv2.LINE_AA)
 
 
+MAP_PARTS = ("geometry", "trail", "labels")
+
+
 def render_bev(mapper, memory, pose, trail: Sequence[Tuple[float, float]], size: int = 336, window_m: float = 10.0,
-               frontiers: bool = True, plan=(), waypoint=None, mirror: bool = False) -> np.ndarray:
+               frontiers: bool = True, plan=(), waypoint=None, mirror: bool = False,
+               parts: Sequence[str] = MAP_PARTS) -> np.ndarray:
     """Robot-centred, heading-up map: grey unknown, white free, black obstacles, blue trail, yellow frontiers, labels.
 
     `mirror` flips left and right but keeps the labels readable (training augmentation).
     `plan` and `waypoint` are for the dashboard only. Policy inputs must leave them empty: they contain the answer.
+    `parts` is for ablations: "geometry" is the grid with glass, frontiers and people, "trail" the robot's own path,
+    "labels" the remembered objects with their names. The default draws everything, which is what the LoRA was trained on.
     """
     grid = mapper.get_discrete_map()
     col = np.full((*grid.shape, 3), 112, np.uint8)
-    col[grid == FREE] = (240, 242, 244)
-    col[grid == OCCUPIED] = (28, 30, 36)
-    col[mapper.glass > 0.9] = (80, 200, 230)
+    if "geometry" in parts:
+        col[grid == FREE] = (240, 242, 244)
+        col[grid == OCCUPIED] = (28, 30, 36)
+        col[mapper.glass > 0.9] = (80, 200, 230)
     k = size / window_m
     r0, c0 = pose[1] / mapper.resolution + mapper.origin, pose[0] / mapper.resolution + mapper.origin
     cy, sy = np.cos(pose[2]), np.sin(pose[2])
@@ -54,18 +61,18 @@ def render_bev(mapper, memory, pose, trail: Sequence[Tuple[float, float]], size:
         dx, dy = p[0] - pose[0], p[1] - pose[1]
         return int(size / 2 + m * k * (sy * dx - cy * dy)), int(size / 2 - k * (cy * dx + sy * dy))
 
-    if len(trail) > 1:
+    if "trail" in parts and len(trail) > 1:
         cv2.polylines(img, [np.array([px(p) for p in trail], np.int32)], False, (30, 110, 240), 2, cv2.LINE_AA)
-    if frontiers:
+    if frontiers and "geometry" in parts:
         for f in mapper.frontiers():
             cv2.circle(img, px(f.xy), 5, (255, 190, 0), -1, cv2.LINE_AA)
     if len(plan) > 1:
         cv2.polylines(img, [np.array([px(p) for p in plan], np.int32)], False, (255, 150, 0), 2, cv2.LINE_AA)
     if waypoint is not None:
         cv2.circle(img, px(waypoint), 6, ORANGE, -1, cv2.LINE_AA)
-    for hx, hy, *_ in mapper.humans:
+    for hx, hy, *_ in mapper.humans if "geometry" in parts else ():
         cv2.circle(img, px((hx, hy)), int(0.35 * k), (220, 40, 160), -1, cv2.LINE_AA)
-    for it in memory.items:
+    for it in memory.items if "labels" in parts else ():
         if it.views < 2:
             continue
         u, v = px(it.xy)

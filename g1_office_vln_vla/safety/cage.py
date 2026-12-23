@@ -19,6 +19,9 @@ from g1_office_vln_vla.embodiment import FOOTPRINT
 XY = Tuple[float, float]
 
 
+BARRIERS = ("hard", "soft", "none")
+
+
 @dataclass
 class CageConfig:
     max_vx: float = 0.60
@@ -34,6 +37,9 @@ class CageConfig:
     dt: float = 0.15
     temperature: float = 0.12
     stuck_s: float = 4.0
+    # Ablations: "hard" certifies every command; "soft" keeps the barrier only as a cost of MPPI; "none" removes it, so
+    # that MPPI just follows the planned path. "soft" and "none" give no guarantee.
+    barrier: str = "hard"
 
 
 @dataclass
@@ -50,6 +56,8 @@ class CageReport:
 class SafetyCage:
     def __init__(self, cfg: Optional[CageConfig] = None, seed: int = 0) -> None:
         self.cfg = cfg or CageConfig()
+        if self.cfg.barrier not in BARRIERS:
+            raise ValueError(f"barrier must be one of {BARRIERS}, not {self.cfg.barrier!r}")
         self.rng = np.random.default_rng(seed)
         s = np.linspace(0, 1, self.cfg.horizon)[:, None]
         self._basis = np.hstack([(1 - s) ** 2, 2 * s * (1 - s), s ** 2])       # quadratic Bezier
@@ -116,9 +124,10 @@ class SafetyCage:
             for scale in (1.0, 0.5, 0.25):
                 w = float(np.clip(err / dt, -cfg.max_wz, cfg.max_wz)) * scale
                 x = self._rollout(x0, np.tile([0.0, 0.0, w], (1, 2, 1)))
-                if self._certified(self._barriers(mapper, x, people[:0])).all():
+                safe = bool(self._certified(self._barriers(mapper, x, people[:0])).all())
+                if safe or cfg.barrier != "hard":
                     self._still_s = 0.0
-                    return (0.0, 0.0, w), CageReport("OK", "turn", clear, human, True, False, [])
+                    return (0.0, 0.0, w), CageReport("OK", "turn", clear, human, safe, False, [])
             return (0.0, 0.0, 0.0), self._report("STOP", "turn blocked", clear, human, False, 0.0, dt, [])
 
         goal = np.asarray(waypoint, float)
@@ -144,13 +153,16 @@ class SafetyCage:
             viol = np.clip(cfg.gamma * h[:, :-1] - h[:, 1:] + 0.004, 0, None).sum((1, 2))
             near = np.clip(0.10 - h[:, 1:], 0, None).mean(1).sum(-1)
             cost = (d[:, 1:].mean(1) + 0.8 * d[:, -1] + 0.30 * off[:, 1:].mean(1) + 0.5 * np.abs(u[..., 1]).mean(1)
-                    + 0.6 * np.clip(-u[..., 0], 0, None).mean(1) + 0.05 * np.abs(np.diff(u, axis=1)).sum((1, 2)) + 30.0 * viol + 1.0 * near)
+                    + 0.6 * np.clip(-u[..., 0], 0, None).mean(1) + 0.05 * np.abs(np.diff(u, axis=1)).sum((1, 2)))
+            if cfg.barrier != "none":
+                cost = cost + 30.0 * viol + 1.0 * near
             w = np.exp(-(cost - cost.min()) / cfg.temperature)
             mean = np.einsum("n,nkd->kd", w / w.sum(), ctrl)
         ok = self._certified(h)
         certified = True
-        if ok.any():
-            k = int(np.argmin(np.where(ok, cost, np.inf)))
+        if ok.any() or cfg.barrier != "hard":
+            k = int(np.argmin(np.where(ok, cost, np.inf) if cfg.barrier == "hard" else cost))
+            certified = bool(ok[k])
             cmd, path = u[k, 0], [tuple(p) for p in x[k, ::2, :2]]
             nominal = min(cfg.max_vx, gap)
             level = "SLOWED" if cmd[0] < 0.5 * nominal and abs(bearing) < 0.5 else "OK"

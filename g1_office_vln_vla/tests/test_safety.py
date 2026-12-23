@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from g1_office_vln_vla.embodiment import G1Gait
 from g1_office_vln_vla.perception.scan_mapper import ScanMapper
-from g1_office_vln_vla.safety.cage import SafetyCage
+from g1_office_vln_vla.safety.cage import CageConfig, SafetyCage
 from g1_office_vln_vla.sim.base import wrap
 from g1_office_vln_vla.tests.helpers import CAM, box_depth
 
 
-def _drive(boxes, goal, steps=60, humans=()):
-    m, cage, pose, low = ScanMapper(CAM), SafetyCage(), np.zeros(3), 9.0
+def _drive(boxes, goal, steps=60, humans=(), barrier="hard"):
+    m, cage, pose, low = ScanMapper(CAM), SafetyCage(CageConfig(barrier=barrier)), np.zeros(3), 9.0
     for k in range(steps):
         m.update(box_depth(pose, boxes), pose)
         m.humans = [(*h, k * .25, 0.0, 0.0) for h in humans]
@@ -51,3 +52,21 @@ def test_report_says_when_nothing_is_certified():
     m.humans = [(0.3, 0.0, 0.0, -1.2, 0.0), (-0.3, 0.0, 0.0, 1.2, 0.0)]
     u, rep = SafetyCage().command(m, (0.0, 0.0, 0.0), (2.0, 0.0))
     assert rep.level == "STOP" and u == (0.0, 0.0, 0.0) and not rep.certified, rep
+
+
+def test_without_the_barrier_the_same_controller_walks_into_a_person():
+    """The control condition really lacks the barrier: identical planner and cost otherwise."""
+    _, low = _drive([], (3.0, 0.0), 30, humans=[(1.5, 0.0)], barrier="none")
+    assert low < 0.42, low
+
+
+def test_uncertified_commands_are_reported():
+    m = ScanMapper(CAM)
+    m.humans = [(0.7, 0.0, 0.0, 0.0, 0.0)]
+    cage = SafetyCage(CageConfig(barrier="none"))
+    assert not all(cage.command(m, (0.0, 0.0, 0.0), (2.0, 0.0))[1].certified for _ in range(3))
+
+
+def test_unknown_barrier_mode_is_refused():
+    with pytest.raises(ValueError, match="barrier"):
+        SafetyCage(CageConfig(barrier="off"))

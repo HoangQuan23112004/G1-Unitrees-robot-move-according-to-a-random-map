@@ -58,8 +58,10 @@ class HabitatOfficeSim:
     hfov_deg = HFOV_DEG
 
     def __init__(self, scene: str, data_dir="/content/habitat_data/replica_cad", n_people: int = 1, ego_hw=(360, 480), chase_hw=(450, 800),
-                 top_hw=(270, 480), render_overview: bool = True, detector=None, cache_dir=None, seed: int = 0) -> None:
+                 top_hw=(270, 480), render_overview: bool = True, detector=None, cache_dir=None, seed: int = 0,
+                 people_yield: bool = True) -> None:
         self.scene_id, self.detector = scene, detector
+        self.people_yield = people_yield                       # False: people keep their path and speed and never turn back
         self.rng = np.random.default_rng([seed, 5])
         self.overview, self.need_rgb = render_overview, True
         self.gait, self.pose, self.time = G1Gait(), np.zeros(3), 0.0
@@ -243,7 +245,7 @@ class HabitatOfficeSim:
                 rel = np.array([x, y]) - a
                 blocked = np.hypot(*rel) < 1.2 and rel @ [np.cos(p["yaw"]), np.sin(p["yaw"])] > 0
                 p["hold"] -= dt
-                if blocked and p["hold"] <= 0:                             # turns back instead of standing in the way
+                if self.people_yield and blocked and p["hold"] <= 0:                             # turns back instead of standing in the way
                     p["dir"], p["hold"] = -p["dir"], 4.0
                 p["s"] += p["dir"] * 0.45 * dt
                 end = 0.05 * (len(p["path"]) - 1)

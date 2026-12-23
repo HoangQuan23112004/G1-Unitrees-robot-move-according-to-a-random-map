@@ -8,19 +8,20 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Sequence
 
 import numpy as np
 
 from g1_office_vln_vla.perception.object_memory import ObjectMemory
 from g1_office_vln_vla.perception.scan_mapper import PinholeCamera, ScanMapper
-from g1_office_vln_vla.safety.cage import SafetyCage
+from g1_office_vln_vla.safety.cage import CageConfig, SafetyCage
 from g1_office_vln_vla.sim.base import VLNEpisode, path_length, resample, wrap
-from g1_office_vln_vla.visualization.render import AMBER, CYAN, GREEN, INK, RED, Dashboard, render_bev, save_mp4
+from g1_office_vln_vla.visualization.render import AMBER, CYAN, GREEN, INK, MAP_PARTS, RED, Dashboard, render_bev, save_mp4
 from g1_office_vln_vla.vla_policy.pixel_goal import PixelGoalRecorder, decision_to_label, parse_action, pixel_to_waypoint
 from g1_office_vln_vla.vln_planner.modular import Decision, MapPlanner, ModularNavigator, RouteExpert, lookahead
 
 DT = 0.25
+HUMAN_M = 0.55                                          # centre-to-centre distance to a person that counts as too close
 Policy = Callable[[List[Dict]], str]                     # chat messages -> action text
 
 
@@ -45,26 +46,35 @@ def goal_distance(ep: VLNEpisode, xy) -> float:
 
 def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Policy] = None, max_steps: int = 400, perturb: float = 0.0, video: Optional[str] = None,
                 record_dir: Optional[str] = None, ep_index: int = 0, beta: float = 0.0, use_cage: bool = True, seed: int = 0,
-                success_m: float = 1.0, frame_every: int = 1, use_map: bool = True, loop_guard: bool = True) -> Dict:
+                success_m: float = 1.0, frame_every: int = 1, use_map: bool = True, loop_guard: bool = True,
+                map_parts: Sequence[str] = MAP_PARTS, barrier: str = "hard") -> Dict:
     """policy: "modular" (zero-shot), "expert" (privileged teacher) or "vla".
 
     With policy="vla" and record_dir set this is DAgger: the model drives (the expert takes over with probability
     beta at each decision) and every visited state is labelled by the expert.
     perturb: chance per decision of a random turn while the teacher drives, so that recovery states are in the data too.
+    map_parts, use_map: what the policy and the recorded samples see of the map; a LoRA must be trained on the same choice.
+    barrier: "hard", "soft" or "none", see CageConfig. use_cage=False replaces the whole controller.
     """
     rng = np.random.default_rng([seed, ep_index])
     sim.need_rgb = bool(video or record_dir or policy == "vla")
     obs = sim.reset(ep)
     cam = PinholeCamera(obs.depth.shape, sim.hfov_deg, sim.camera_height, sim.camera_pitch, 0.08)
-    mapper, memory, cage = ScanMapper(cam), ObjectMemory(), SafetyCage(seed=seed)
+    mapper, memory, cage = ScanMapper(cam), ObjectMemory(), SafetyCage(CageConfig(barrier=barrier), seed=seed)
     nav = ModularNavigator(mapper, memory, ep.instruction, ep.task, scan=policy != "vla" and not record_dir)
     expert = RouteExpert(sim.layout, ep.goal_points) if ep.task == "route" else None
     if record_dir or policy == "vla":
         rec = PixelGoalRecorder(record_dir or Path(video or "runs/vla").with_suffix(""), sim.scene_id, ep_index, cam)
     trail, frames = [tuple(obs.pose[:2])], []
+
+    def policy_map(at, mirror: bool = False) -> np.ndarray:
+        img = render_bev(mapper, memory, at, trail, mirror=mirror, parts=map_parts)
+        return img if use_map else np.full_like(img, 112)
+
     board = Dashboard(f"{sim.scene_id} | {ep.task} | policy: {policy}", ep.instruction)
     decision, pixel, action, blocked = Decision("TURN", yaw=obs.pose[2]), None, "none", False
-    col = human_viol = invalid = 0
+    col = human_viol = human_near = invalid = 0
+    min_human = sim.human_distance()
     levels = {"OK": 0, "SLOWED": 0, "BACKUP": 0, "STOP": 0}
     min_clear, oracle, stopped, status = 9.0, goal_distance(ep, obs.pose), False, ""
     turn_steps, turns, forced = 0, [], 0
@@ -85,9 +95,8 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
                 decision = nav.decide(pose, "stuck" if blocked else "") if policy == "modular" and expert and record_dir else teacher
             label = decision_to_label(teacher, pose, obs.depth, cam) if record_dir else None
             if policy == "vla" or record_dir:
-                bev = render_bev(mapper, memory, pose, trail)
-                flipped = render_bev(mapper, memory, pose, trail, mirror=True) if record_dir else None
-                msgs = rec.prompt(step, obs.rgb, bev if use_map else np.full_like(bev, 112), ep.instruction, path_length(trail), action, blocked, flipped)
+                flipped = policy_map(pose, True) if record_dir else None
+                msgs = rec.prompt(step, obs.rgb, policy_map(pose), ep.instruction, path_length(trail), action, blocked, flipped)
                 if record_dir and teacher.status != "WAIT_FOR_PERSON":
                     rec.add(msgs, label, dict(scene=sim.scene_id, task=ep.task, step=step, policy=policy))
                 if policy == "vla":
@@ -130,8 +139,7 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
                     sim.step((0.0, 0.0, wz), DT)
                     o = sim.observe()
                     mapper.update(o.depth, o.pose, o.detections, (step + k + 1) * DT)
-                    args = (mapper, memory, o.pose, trail)
-                    rec.add(rec.prompt(step + k + 1, o.rgb, render_bev(*args), ep.instruction, path_length(trail), action, False, render_bev(*args, mirror=True)),
+                    rec.add(rec.prompt(step + k + 1, o.rgb, policy_map(o.pose), ep.instruction, path_length(trail), action, False, policy_map(o.pose, True)),
                             "STOP()", dict(scene=sim.scene_id, task=ep.task, step=step + k + 1, policy=policy))
             break
         hit = sim.step(u, DT)
@@ -139,14 +147,18 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
             col += 1
             if not any(np.hypot(h[0] - pose[0], h[1] - pose[1]) < 0.8 for h in mapper.humans):      # people walk on: leave no obstacle behind
                 mapper.mark_blocked(pose, u)
-        human_viol += sim.human_distance() < 0.55 and max(abs(u[0]), abs(u[1])) > 0.05      # only while the robot itself moves
+        human = sim.human_distance()
+        min_human = min(min_human, human)
+        human_near += human < HUMAN_M                                       # whoever closed the gap
+        human_viol += human < HUMAN_M and max(abs(u[0]), abs(u[1])) > 0.05      # only while the robot itself moves
         obs = sim.observe()
         trail.append(tuple(obs.pose[:2]))
         min_clear = min(min_clear, sim.clearance())
         oracle = min(oracle, goal_distance(ep, obs.pose))
     walked, ne = path_length(trail), goal_distance(ep, obs.pose)
     m = dict(scene=sim.scene_id, episode=ep_index, task=ep.task, policy=policy, instruction=ep.instruction, steps=step + 1, stopped=stopped, status=status,
-             path_m=round(walked, 2), collisions=col, human_violations=int(human_viol), min_clearance_m=round(float(min_clear), 3),
+             path_m=round(walked, 2), collisions=col, human_violations=int(human_viol), human_near_steps=int(human_near),
+             min_human_m=round(float(min_human), 3), min_clearance_m=round(float(min_clear), 3),
              coverage=round(coverage(sim, mapper), 4), cage=levels, invalid_actions=invalid, loop_breaks=forced, reobservations=nav.reobservations)
     if ep.goal_points:
         ok = stopped and ne <= success_m
@@ -227,6 +239,8 @@ def summarize(rows: List[Dict]) -> Dict:
             out[k] = round(float(np.mean(v)), 4)
     out["cr"] = round(float(np.mean([r["collisions"] > 0 for r in rows])), 4)
     out["human_violation_rate"] = round(float(np.mean([r["human_violations"] > 0 for r in rows])), 4)
+    if all("human_near_steps" in r for r in rows):                                     # older result files lack it
+        out["human_near_rate"] = round(float(np.mean([r["human_near_steps"] > 0 for r in rows])), 4)
     return out
 
 

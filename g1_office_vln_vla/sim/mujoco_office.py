@@ -35,11 +35,13 @@ class MujocoOfficeSim:
     hfov_deg = HFOV_DEG
 
     def __init__(self, seed: int = 0, n_people: int = 1, ego_hw=(360, 480), chase_hw=(450, 800), top_hw=(270, 480),
-                 render_overview: bool = True, detector_noise: bool = True, n_props: int = 0) -> None:
+                 render_overview: bool = True, detector_noise: bool = True, n_props: int = 0,
+                 people_yield: bool = True) -> None:
         self.layout: OfficeLayout = generate_office(seed)
         self.scene_id = f"office_{seed:04d}"
         self.rng = np.random.default_rng([seed, 77])
         self.noise, self.overview = detector_noise, render_overview
+        self.people_yield = people_yield                       # False: people keep their line and speed and never make way
         self.time = 0.0
         self.need_rgb = True
         self._px_scale = 360 * 480 / (ego_hw[0] * ego_hw[1])     # detector behaviour independent of resolution
@@ -212,10 +214,10 @@ class MujocoOfficeSim:
             fwd = s < span
             px = p["x0"] + (s if fwd else 2 * span - s)
             ahead = (x - px) * (1 if fwd else -1)
-            if not (0 < ahead < 1.1 and abs(y - p["now_y"]) < 0.65):            # yields to a robot right in front
+            if not (self.people_yield and 0 < ahead < 1.1 and abs(y - p["now_y"]) < 0.65):            # yields to a robot right in front
                 p["s"] += p["v"] * dt
             want = p["y"]
-            if -0.6 < ahead < 2.6 and abs(y) < p["hw"]:                    # and keeps to the free side of the hallway
+            if self.people_yield and -0.6 < ahead < 2.6 and abs(y) < p["hw"]:                    # and keeps to the free side of the hallway
                 want = -np.sign(y - p["now_y"] or 1.0) * (p["hw"] - 0.35)
             p["now_y"] += float(np.clip(want - p["now_y"], -0.4 * dt, 0.4 * dt))
             p["xy"] = (px, p["now_y"])

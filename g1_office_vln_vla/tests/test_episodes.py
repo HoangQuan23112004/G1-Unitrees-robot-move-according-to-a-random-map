@@ -10,6 +10,7 @@ import pytest
 
 from g1_office_vln_vla.perception.scan_mapper import ScanMapper
 from g1_office_vln_vla.runner import run_episode
+from g1_office_vln_vla.sim.base import VLNEpisode
 from g1_office_vln_vla.sim.mujoco_office import MujocoOfficeSim
 from g1_office_vln_vla.sim.office_layout import make_episode
 
@@ -84,3 +85,17 @@ def test_contact_with_a_person_leaves_no_obstacle(office, monkeypatch, person_ne
     monkeypatch.setattr(sim, "step", lambda u, dt: True)
     run_episode(sim, ep, "modular", max_steps=4)
     assert bool(marked) == marks
+
+
+@pytest.mark.parametrize("yields", [True, False])
+def test_people_make_way_only_when_asked_to(yields):
+    """The robot stands in the lane of a walking person. A person who does not yield comes closer than the contact distance."""
+    sim = MujocoOfficeSim(900, 1, ego_hw=(36, 48), render_overview=False, people_yield=yields)
+    hall, y = sim.layout.rooms[0], sim.people[0]["y"]
+    sim.reset(VLNEpisode("route", "", ((hall.x0 + hall.x1) / 2, y, 0.0)))
+    nearest = 9.0
+    for _ in range(200):
+        sim.step((0.0, 0.0, 0.0), 0.25)
+        nearest = min(nearest, sim.human_distance())
+    sim.close()
+    assert (nearest > 0.42) == yields, nearest

@@ -17,8 +17,8 @@ from g1_office_vln_vla.visualization.render import render_bev
 GOLDEN = Path(__file__).with_name("golden")
 
 
-def policy_inputs():
-    """(map image, mirrored map image, prompt) of a small made-up scene."""
+def made_up_scene():
+    """(mapper, memory, pose, trail) with walls, glass, a person, an object and a path."""
     cam = PinholeCamera((240, 320), 87.0, 1.22, np.radians(15), 0.08)
     mapper, memory = ScanMapper(cam), ObjectMemory()
     v, u = np.mgrid[0:cam.h, 0:cam.w]
@@ -33,6 +33,12 @@ def policy_inputs():
         memory.update(seen, depth, cam, pose)
     mapper.glass[mapper.world_to_grid(1.5, -1.0)[0], :][240:270] = 1.0
     mapper._cache = None
+    return mapper, memory, pose, trail
+
+
+def policy_inputs():
+    """(map image, mirrored map image, prompt) of the made-up scene."""
+    mapper, memory, pose, trail = made_up_scene()
     prompt = build_messages(["a.jpg", "b.jpg", "map.png"], "Turn left, and stop next to the microwave.", 3.4, "GOAL(500,700)", True)
     return render_bev(mapper, memory, pose, trail), render_bev(mapper, memory, pose, trail, mirror=True), prompt
 

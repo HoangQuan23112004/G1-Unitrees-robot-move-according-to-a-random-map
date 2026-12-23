@@ -43,7 +43,7 @@ def job(a: dict) -> list:
     if a["backend"] == "mujoco":
         from g1_office_vln_vla.sim.mujoco_office import MujocoOfficeSim
         from g1_office_vln_vla.sim.office_layout import make_episode
-        sim = MujocoOfficeSim(k, a["people"], render_overview=video)
+        sim = MujocoOfficeSim(k, a["people"], render_overview=video, people_yield=not a["people_fixed"])
         new = lambda t, rng: make_episode(sim.layout, t, rng)
     else:
         from g1_office_vln_vla.sim.habitat_office import HabitatOfficeSim
@@ -51,7 +51,7 @@ def job(a: dict) -> list:
         if a["detector"] == "yolo":
             from g1_office_vln_vla.perception.yolo_detector import YoloWorldDetector
             det = YoloWorldDetector()
-        sim = HabitatOfficeSim(k, a["data_dir"], a["people"], render_overview=video, detector=det)
+        sim = HabitatOfficeSim(k, a["data_dir"], a["people"], render_overview=video, detector=det, people_yield=not a["people_fixed"])
         new = sim.make_episode
     rows = []
     for i, task in enumerate(tasks):
@@ -66,7 +66,7 @@ def job(a: dict) -> list:
             policy = "modular"                                          # realizable teacher for exploration and ObjectNav
         path = str(Path(a["out"]) / f"{sim.scene_id}_{i}_{task}_{a['policy']}.mp4") if i < a["videos"] else None
         m = run_episode(sim, ep, policy, vla, a["steps"], a["perturb"], path, a["record"], i + a["ep_offset"], a["beta"],
-                        not a["no_cage"], a["seed"], use_map=not a["no_map"], loop_guard=not a["no_loop_guard"])
+                        not a["no_cage"], a["seed"], use_map=not a["no_map"], loop_guard=not a["no_loop_guard"], map_parts=a["map_parts"], barrier=a["barrier"])
         rows.append(dict(m, wording=a["wording"]))
     sim.close()
     return rows
@@ -125,7 +125,11 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--url", default="http://127.0.0.1:8011")
     ap.add_argument("--detector", choices=["oracle", "yolo"], default="oracle")
     ap.add_argument("--no-cage", action="store_true")
-    ap.add_argument("--no-map", action="store_true")
+    ap.add_argument("--barrier", choices=["hard", "soft", "none"], default="hard", help="MPPI with certified commands, with the barrier only as a cost, or without it")
+    ap.add_argument("--people-fixed", action="store_true", help="people never make way for the robot")
+    ap.add_argument("--no-map", action="store_true", help="replace the map image by plain grey")
+    ap.add_argument("--map-parts", nargs="*", choices=["geometry", "trail", "labels"], default=["geometry", "trail", "labels"],
+                    help="draw only these parts of the map image; use the same choice for recording and for driving")
     ap.add_argument("--wording", choices=["full", "label_only", "lr_swapped"], default="full", help="change the instruction, see language_ablation.py")
     ap.add_argument("--no-loop-guard", action="store_true", help="let the policy turn back and forth as long as it likes")
     ap.add_argument("--videos", type=int, default=0, help="overview videos of the first N episodes of the first scene")

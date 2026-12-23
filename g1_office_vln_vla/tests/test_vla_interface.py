@@ -6,9 +6,11 @@ import json
 
 import cv2
 import numpy as np
+import pytest
 
 from g1_office_vln_vla.tests.helpers import CAM, box_depth
-from g1_office_vln_vla.tests.make_golden import GOLDEN, policy_inputs
+from g1_office_vln_vla.tests.make_golden import GOLDEN, made_up_scene, policy_inputs
+from g1_office_vln_vla.visualization.render import MAP_PARTS, render_bev
 from g1_office_vln_vla.vla_policy import pixel_goal as pg
 from g1_office_vln_vla.vln_planner.modular import Decision
 
@@ -46,3 +48,15 @@ def test_policy_inputs_have_not_changed():
         ref = cv2.imread(str(GOLDEN / name))[..., ::-1]
         assert img.shape == ref.shape
         assert (np.abs(img.astype(int) - ref).max(-1) > 40).mean() < 0.002, name      # text smoothing differs a little between OpenCV versions
+
+
+@pytest.mark.parametrize("part, colour", [("geometry", (240, 242, 244)), ("trail", (30, 110, 240)), ("labels", (0, 130, 70))])
+def test_each_map_part_can_be_drawn_alone_or_left_out(part, colour):
+    scene = made_up_scene()
+    has = lambda parts: bool((np.abs(render_bev(*scene, parts=parts).astype(int) - colour).max(-1) <= 6).any())
+    assert has(MAP_PARTS) and has((part,)) and not has([p for p in MAP_PARTS if p != part])
+
+
+def test_a_map_without_parts_shows_only_the_robot():
+    img = render_bev(*made_up_scene(), parts=())
+    assert ((img != 112).any(-1)).mean() < 0.005

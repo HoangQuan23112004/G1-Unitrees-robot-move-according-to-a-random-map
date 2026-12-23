@@ -85,7 +85,6 @@ class ModularNavigator(MapPlanner):
         self._last_yaw: Optional[float] = None
         self._goal: Optional[Tuple[str, XY]] = None
         self._banned: List[XY] = []
-        self._start: Optional[Tuple[float, float, float]] = None      # pose before the first move, for routes that begin in the hallway
         self._door: Optional[Tuple[XY, float]] = None      # where and in which direction the first door was crossed
         self._trail: List[Tuple[float, float, float, float]] = []
         self.rejected: Set[int] = set()
@@ -114,12 +113,6 @@ class ModularNavigator(MapPlanner):
     def _language_bias(self, xy: XY) -> float:
         """Agreement (-1..1) of a frontier with the turn / door side named in the instruction."""
         p = self.plan_text
-        if p.door_side and p.turn is None and not p.leave_first and self._start:
-            # the route begins in the hallway: "the first door on your right" is seen from the start pose
-            x, y, yaw = self._start
-            rel, d = np.array([xy[0] - x, xy[1] - y]), 1.0 if p.door_side == "left" else -1.0
-            lateral, along = rel @ [-d * np.sin(yaw), d * np.cos(yaw)], rel @ [np.cos(yaw), np.sin(yaw)]
-            return 0.7 * float(np.clip(lateral / 1.5, -1, 1)) + 0.3 * float(np.clip(along / 2.0, -1, 1))
         if self._door is None:
             return 0.0
         (dx, dy), yaw = self._door
@@ -153,7 +146,6 @@ class ModularNavigator(MapPlanner):
 
     # ---- decision ---------------------------------------------------------------------------------------------------------------
     def decide(self, pose, replan_reason: str = "") -> Decision:
-        self._start = self._start or tuple(pose)
         self._track_door(pose)
         if self.scan_left > 0:
             if self._last_yaw is not None:

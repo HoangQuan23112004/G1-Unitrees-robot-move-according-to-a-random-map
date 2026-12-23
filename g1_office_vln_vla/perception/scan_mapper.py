@@ -177,6 +177,10 @@ class ScanMapper:
         self.bumps[max(0, r - 1):r + 2, max(0, c - 1):c + 2] = True
         self._cache = None
 
+    def forget_bumps(self) -> None:
+        self.bumps[:] = False
+        self._cache = None
+
     # ---- derived maps ------------------------------------------------------------------------------------------------------------
     def grids(self) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """(discrete map, distance to static obstacles [m], distance to unknown [m])."""

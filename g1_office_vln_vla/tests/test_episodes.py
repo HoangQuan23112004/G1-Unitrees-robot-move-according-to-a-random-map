@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from g1_office_vln_vla.perception.scan_mapper import ScanMapper
 from g1_office_vln_vla.runner import run_episode
 from g1_office_vln_vla.sim.mujoco_office import MujocoOfficeSim
 from g1_office_vln_vla.sim.office_layout import make_episode
@@ -70,3 +71,16 @@ def test_loop_guard_breaks_endless_turning(office, tmp_path):
 def test_loop_guard_can_be_switched_off(office, tmp_path):
     m = run_episode(*office, "vla", pingpong(), 60, record_dir=tmp_path, ep_index=3, loop_guard=False)
     assert m["loop_breaks"] == 0
+
+
+@pytest.mark.parametrize("person_near, marks", [(False, True), (True, False)])
+def test_contact_with_a_person_leaves_no_obstacle(office, monkeypatch, person_near, marks):
+    """Bumps are permanent, people are not: touching a person must not wall off the hallway."""
+    sim, ep = office
+    marked = []
+    monkeypatch.setattr(ScanMapper, "mark_blocked", lambda self, pose, motion: marked.append(pose))
+    monkeypatch.setattr(ScanMapper, "_update_humans", lambda self, depth, pose, people, now: setattr(
+        self, "humans", [(pose[0] + 0.5, pose[1], now, 0.0, 0.0)] if person_near else []))
+    monkeypatch.setattr(sim, "step", lambda u, dt: True)
+    run_episode(sim, ep, "modular", max_steps=4)
+    assert bool(marked) == marks

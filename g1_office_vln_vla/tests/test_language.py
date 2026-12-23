@@ -55,19 +55,10 @@ def test_everyday_wording(case):
     assert {k: getattr(plan, k) for k in FIELDS} == {k: case[k] for k in FIELDS}
 
 
-def _navigator(text, pose=(0.0, 0.0, 0.0)):
+def _navigator(text):
     mapper = ScanMapper(CAM)
     mapper.log_odds[:] = -3.0
-    nav = ModularNavigator(mapper, ObjectMemory(), text, "route", scan=False)
-    nav._start = pose
-    return nav
-
-
-def test_door_side_counts_when_starting_in_the_hallway():
-    """"Enter the first door on your right" from the hallway gave no direction at all: the side was only used after a first doorway."""
-    nav = _navigator("Enter the first door on your right, go into the pantry, and wait by the microwave.")
-    assert nav._language_bias((1.5, -2.0)) > 0.3 > -0.3 > nav._language_bias((1.5, 2.0))
-    assert nav._language_bias((-3.0, -2.0)) < nav._language_bias((1.5, -2.0))      # "on your right" means ahead, not behind
+    return ModularNavigator(mapper, ObjectMemory(), text, "route", scan=False)
 
 
 def test_no_direction_is_invented():
@@ -75,3 +66,13 @@ def test_no_direction_is_invented():
     assert nav._language_bias((1.5, -2.0)) == nav._language_bias((1.5, 2.0)) == 0.0
     nav = _navigator("Leave the room, take the first door on the right, and stop next to the microwave.")
     assert nav._language_bias((1.5, -2.0)) == 0.0                         # still inside the first room: the side refers to the hallway
+
+
+def test_a_forbidden_target_named_last_is_not_the_goal():
+    assert parse_instruction("Stop at the fridge, do not go to the sofa.").target == "refrigerator"
+    assert parse_instruction("Wait by the TV and never walk to the printer.").target == "television"
+
+
+def test_kitchen_counter_is_an_object_not_a_room():
+    plan = parse_instruction("Turn left at the plant, and stop in front of the kitchen counter.")
+    assert (plan.target, plan.room, plan.turn) == ("kitchen counter", None, "left")

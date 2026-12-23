@@ -159,6 +159,7 @@ class LiveNavigator:
     def set_goal(self, goal: Optional[XY]) -> None:
         self.goal, self._escape, self._lost, self._waited = goal, 0, 0, 0
         self._jams = []
+        self.mapper.forget_bumps()                                       # the box that was touched may be gone by now
         self.state = NavState("WALK" if goal else "IDLE")
         self.cage.reset()
 

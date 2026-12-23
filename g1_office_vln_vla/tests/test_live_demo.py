@@ -34,6 +34,16 @@ def test_robot_walks_around_a_dropped_box():
     assert np.hypot(sim.pose[0] - nav.state.target[0], sim.pose[1] - nav.state.target[1]) < 0.35
 
 
+def test_a_new_goal_forgets_old_bumps():
+    """A box that was touched and then taken away must not block the way for ever."""
+    sim = LiveSim(100, 0, render_overview=False)
+    nav = LiveNavigator(sim)
+    sim.close()
+    nav.mapper.mark_blocked((0.0, 0.0, 0.0), (0.6, 0.0))
+    nav.set_goal((1.0, 0.0))
+    assert not nav.mapper.bumps.any()
+
+
 @pytest.fixture
 def server():
     shared = Shared()

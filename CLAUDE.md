@@ -13,7 +13,7 @@ Kết quả đầy đủ, ablation và giới hạn nằm trong `g1_office_vln_v
 
 ## Môi trường
 
-- **Máy local** (Windows, Python 3.11, `.venv`, không có CUDA): chạy mô phỏng MuJoCo, test, bộ điều hướng mô-đun, demo. Không có `torch`, `transformers`, `PIL`, `trimesh`, `habitat_sim`, `ultralytics`, `pytest`, nên `vla_policy/{modeling,train,serve}.py`, `sim/habitat_office.py` và `embodiment/g1_glb.py` không import được ở đây.
+- **Máy local** (Windows, Python 3.11, `.venv`, không có CUDA): chạy mô phỏng MuJoCo, test, bộ điều hướng mô-đun, demo. Cài bằng `pip install -e .[dev]`. Không có `torch`, `transformers`, `PIL`, `trimesh`, `habitat_sim`, `ultralytics`, nên `vla_policy/{modeling,train,serve}.py`, `sim/habitat_office.py` và `embodiment/g1_glb.py` không import được ở đây.
 - **Google Colab L4**: mọi việc train, chạy VLA và Habitat. Habitat nằm trong môi trường riêng `/opt/hab_env` (**Python 3.9**, `numpy<2`), gọi VLA qua HTTP cổng 8011. Mã mà Habitat import phải chạy được trên Python 3.9.
 - Colab cần file `/usr/share/glvnd/egl_vendor.d/10_nvidia.json`. Thiếu nó, mô phỏng lặng lẽ render bằng CPU, chậm khoảng 15 lần. Mục 1 của notebook tạo file này.
 
@@ -22,22 +22,23 @@ Kết quả đầy đủ, ablation và giới hạn nằm trong `g1_office_vln_v
 Luôn chạy từ `E:\PythonProject` bằng `.venv\Scripts\python.exe`, dạng `-m g1_office_vln_vla.<module>`:
 
 ```bash
-python -m g1_office_vln_vla.test_v2                 # 14 test, khoảng 45 giây; -k <chuỗi> để lọc theo tên
-python -m g1_office_vln_vla.test_office_pipeline    # test của stack v1, khoảng 1 giây
+python -m pytest -n 4                               # toàn bộ test, chạy song song; -m "not slow" bỏ các test cần mô phỏng
+python -m ruff check .                              # lint
+python -m g1_office_vln_vla.build_notebook --check  # notebook có khớp mã nguồn không
 python -m g1_office_vln_vla.runner --seed 100 --task route --policy modular --video runs/demo.mp4   # một lượt
 python -m g1_office_vln_vla.rollout --split val --policy modular --episodes 30 --per-scene 1 --out runs/val
 python -m g1_office_vln_vla.live_demo --seed 1000   # http://127.0.0.1:8020, không dùng VLA
 python -m g1_office_vln_vla.build_notebook          # tạo lại colab_g1_vln_v2.ipynb
 ```
 
-`rollout` ghi `metrics_<backend>_<split>_<policy>.json` vào `--out`. Lệnh chạy VLA và train: xem README và notebook.
+`rollout` ghi `metrics_<backend>_<split>_<policy>.json` vào `--out`. Cảnh bị lỗi nằm ở mục `failed` của file đó và lệnh trả mã lỗi 1. Lệnh chạy VLA và train: xem README và notebook.
 
 ## Luồng xử lý (`runner.py: run_episode`)
 
 1. Trình mô phỏng trả `Observation` (rgb, depth, pose, detections). Mỗi bước là 0,25 giây.
 2. `perception/scan_mapper.py` dựng bản đồ và theo dõi người; `object_memory.py` gộp nhãn vật thể từ nhiều góc nhìn.
 3. Policy ra quyết định `GOAL` / `TURN` / `STOP`, mỗi 3 bước với VLA và 2 bước với các policy khác:
-   - `modular` (`ModularNavigator`): luật viết sẵn, không train, chỉ dùng thứ robot đã thấy.
+   - `modular` (`ModularNavigator`): luật viết sẵn, không train, chỉ dùng thứ robot đã thấy. Phần đọc câu chỉ dẫn ở `vln_planner/instruction.py`.
    - `expert` (`RouteExpert`): biết trước mặt bằng, dùng làm thầy gán nhãn cho task `route`. Task khác dùng `modular` làm thầy.
    - `vla`: Qwen3-VL-4B + LoRA. Prompt, cú pháp hành động và cách tạo nhãn ở `vla_policy/pixel_goal.py`.
 4. Với VLA, `GOAL(u,v)` (toạ độ ảnh 0–1000) được đổi thành điểm trên sàn nhờ depth, rồi tìm đường trên bản đồ tự dựng.
@@ -47,17 +48,18 @@ Hai trình mô phỏng `sim/mujoco_office.py` và `sim/habitat_office.py` có c�
 
 ## Mã v1, chỉ giữ làm mốc so sánh
 
-`perception/occupancy_map.py`, `perception/semantic_memory.py`, `safety/safety_shield.py`, `vln_planner/explorer.py`, `vla_policy/vla_interface.py`, `test_office_pipeline.py`, `colab_g1_habitat_vln_vla.ipynb`.
+Nằm gọn trong `baselines/v1/`. Đừng phát triển tiếp ở đó. Chỉ `benchmark.py` và test của v1 được import; có test canh việc này. Notebook v1 trong thư mục đó dùng đường dẫn import cũ, giữ để tham khảo.
 
-Đừng phát triển tiếp trên các file này. `__init__.py` của các package con vẫn export lớp v1, nên import lớp v2 thẳng từ module (ví dụ `from g1_office_vln_vla.safety.cage import SafetyCage`). Hằng số `FREE/OCCUPIED/UNKNOWN` trong `occupancy_map.py` vẫn được v2 dùng.
+Các `__init__.py` không export gì, trừ `embodiment`, `sim` và `visualization`: import thẳng từ module (ví dụ `from g1_office_vln_vla.safety.cage import SafetyCage`).
 
 ## Quy tắc phải giữ
 
-- **Không chỉnh theo tập test.** Seed văn phòng: train từ 10000, val từ 900, test từ 1000. Chọn mô hình và tham số bằng val. Habitat không có val riêng: ngoài `--split train`, mọi split đều lấy cảnh test (`v3_sc3`).
+- **Không chỉnh theo tập test.** Seed văn phòng: train từ 10000, val 900–999, test 1000–9999; `rollout` từ chối chạy lấn sang tập khác. Chọn mô hình và tham số bằng val. Habitat không có val riêng: ngoài `--split train`, mọi split đều lấy cảnh test (`v3_sc3`).
 - **Policy không được nhận thông tin đặc quyền**: không ảnh camera tổng quan, không mặt bằng thật, không gợi ý của expert trong prompt.
-- **Đổi prompt, ảnh bản đồ (`render_bev`) hay cú pháp hành động là đổi đầu vào của mô hình**: LoRA hiện có không còn khớp, phải train lại.
+- **Đổi prompt, ảnh bản đồ (`render_bev`) hay cú pháp hành động là đổi đầu vào của mô hình**: LoRA hiện có không còn khớp, phải train lại. `test_policy_inputs_have_not_changed` so với mẫu lấy từ mã gốc; chỉ chạy `tests/make_golden.py` khi đã train lại.
 - **Kiểm tra nhãn trước khi train**: `rollout --split val --policy vla --beta 1.1 --record <thư mục>` cho robot làm đúng theo nhãn, không cần GPU. SR ở đây là trần của mô hình (lần gần nhất trên val: 12/12).
-- **Sửa file `.py` nào cũng phải chạy lại `build_notebook`**, vì notebook nhúng nguyên mã nguồn. Sửa nội dung notebook trong `build_notebook.py`, không sửa file `.ipynb`.
+- **Sửa file `.py` nào cũng phải chạy lại `build_notebook`**, vì notebook nhúng nguyên mã nguồn. Có test báo khi quên. Sửa nội dung notebook trong `build_notebook.py`, không sửa file `.ipynb`.
+- **So hai phiên bản theo cặp**, trên cùng 100 văn phòng val. Mô phỏng chạy lại cho kết quả giống hệt, nên chênh lệch từng văn phòng là do mã.
 - **Báo kèm số lượt chạy và sai số.** Với 45 lượt, SR lệch khoảng ±7 điểm là nhiễu.
 
 ## Trạng thái (23/12/2026)

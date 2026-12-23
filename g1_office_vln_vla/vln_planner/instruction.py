@@ -26,7 +26,7 @@ _NORMAL = [(re.compile(rf"\b(?<!kitchen )(?:{words})(s?)\b"), name) for name, wo
 
 _any = lambda words: "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
 _OBJECT = re.compile(rf"\b({_any(LABELS)})s?\b")
-_ROOM = re.compile(rf"\b({_any(ROOM_FUNCTION)})\b")
+_ROOM = re.compile(rf"\b({_any(ROOM_FUNCTION)})\b(?! counter)")
 _GOAL_VERB = re.compile(r"\b(?:stop|wait|halt|stand|finish|end up|find|locate|look for|search for|meet|bring me|take me|need you|until you|"
                         r"(?:go|walk|head|move|get|come|run) (?:over |back )?to|reach)\b")
 _NOT = re.compile(r"\b(?:not|don't|do not|never|avoid|ignore|without|instead of|rather than)\b[^,.;]*?(?=[,.;]|\band\b|\bbut\b|$)")
@@ -48,8 +48,8 @@ class RoutePlan:
     room: Optional[str] = None
     turn: Optional[str] = None                 # turn after leaving the first room: left | right | straight
     door_side: Optional[str] = None            # side of the hallway on which the destination door lies
-    door_number: Optional[int] = None          # counted along that side of the hallway, starting at 1
-    leave_first: bool = False
+    door_number: Optional[int] = None          # counted along that side of the hallway, starting at 1; not used by the navigator yet
+    leave_first: bool = False                  # not used by the navigator: tried on val, made it worse (see README)
 
 
 def parse_instruction(text: str) -> RoutePlan:

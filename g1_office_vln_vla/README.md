@@ -19,14 +19,48 @@ Các dòng VLA và cột Habitat đo bằng mã trước v3, trên Colab. Dòng 
 
 Sai số (1 sigma) khoảng ±7 điểm ở văn phòng và ±7–10 điểm ở Habitat.
 
-- **VLA chưa vượt bộ điều hướng mô-đun.** Bộ mô-đun đọc câu bằng luật viết sẵn, và các luật này hợp với kiểu câu mà bộ sinh dữ liệu tạo ra. Bản v3 đã hiểu nhiều cách nói đời thường (xem dưới); VLA chưa được đo với kiểu câu đó.
+- **VLA chưa vượt bộ điều hướng mô-đun.**
+- **Các điểm số này đo việc tìm đúng vật và dừng, chưa đo việc làm theo lộ trình.** Xem mục kế tiếp.
 - **Bản đồ tự dựng là phần quan trọng nhất.** Mô hình luôn được train có bản đồ, nên phép thử này có thể phóng đại tác dụng của nó.
-- **Lớp an toàn giảm mạnh va chạm** (38% → 7%, 54% → 21%). Ở văn phòng nó có vẻ làm giảm SR, nhưng chênh lệch này còn trong sai số.
+- **Lớp an toàn giảm mạnh va chạm** (38% → 7%, 54% → 21%), nhưng chỉ khi người xung quanh nhường robot. Xem mục "Lớp an toàn". Ở văn phòng nó có vẻ làm giảm SR, nhưng chênh lệch này còn trong sai số.
 - **Chống quay vòng** chỉ hơn 5 điểm, trong sai số. Phần lớn tiến bộ đến từ sửa nhãn và DAgger.
 
 Quá trình trên 30 văn phòng val: vòng 0 đạt 23%, train lại với nhãn đã sửa 43%, thêm DAgger và chống quay vòng 70%.
 
 So với bản cũ (v1), đo riêng trên 30 văn phòng test: v1 đạt SR 0%, CR 87%; bộ mô-đun mới đạt SR 90%, CR 3%. Xem `results/test_benchmark.json`.
+
+## Robot có thật sự làm theo câu không?
+
+Phép thử: giữ nguyên toà nhà, điểm xuất phát và nhiễu, chỉ đổi câu. `label_only` là *"Go to the sofa."*; `lr_swapped` là câu gốc bị đảo left/right. Nếu robot làm theo lộ trình, SR phải giảm ở cả hai. Số liệu gốc ở `results/v4/`.
+
+| Văn phòng | Cách lái | Số lượt | Câu gốc | Chỉ tên vật | Đảo trái/phải |
+|---|---|---|---|---|---|
+| Phiên bản 1 (dùng cho mọi số liệu ở trên), test | mô-đun v3 | 100 | 86% | 83% | 85% |
+| Phiên bản 2, val | mô-đun v3 | 50 | 22% | 22% | 22% |
+| Phiên bản 2, val | mô-đun bám lộ trình (`follower`) | 50 | **90%** | 22% | 34% |
+| Phiên bản 2, val | expert (biết mặt bằng) | 40 | 98% | | |
+
+- **Phiên bản 1 không đòi hỏi lộ trình:** vật đích thường là vật duy nhất thuộc loại đó, nên chỉ cần tìm ra nó. Ngoài ra phần nhận hướng rẽ và phía cửa của bộ mô-đun gần như không bao giờ được kích hoạt.
+- **Phiên bản 2** (`--office-version 2`) có hai loại phòng, mỗi loại ba phòng, nên chỉ lộ trình mới phân biệt được đích. Bản này cũng sửa lỗi nêu sai phòng và đòi robot dừng trong đúng phòng.
+- **`follower`** (`vln_planner/route.py`) đếm cửa trên bản đồ robot tự dựng. Nó được phát triển trên văn phòng 950–999 và đo một lần trên 900–949.
+- **VLA:** xem `colab_g1_language_eval.ipynb`. loraB được train trên phiên bản 1, nên SR thấp ở phiên bản 2 có thể chỉ do lệch phân bố.
+
+```bash
+python -m g1_office_vln_vla.language_ablation --split val --policy follower --office-version 2 --n 50
+```
+
+## Lớp an toàn: phần nào có tác dụng?
+
+Bộ mô-đun v3, 100 văn phòng val. "Gần người" là tỷ lệ lượt có lúc cách người dưới 0,55 m.
+
+| Rào chắn (`--barrier`) | Người nhường: SR | CR | Gần người | Không nhường (`--people-fixed`): SR | CR | Gần người |
+|---|---|---|---|---|---|---|
+| `hard`: phạt trong chi phí và lọc cứng (mặc định) | 86% | 4% | 3% | 76% | 26% | 44% |
+| `soft`: chỉ phạt | 85% | 4% | 3% | 82% | 23% | 41% |
+| `none`: MPPI không biết vật cản | 55% | 80% | 15% | 54% | 82% | 34% |
+
+- Tác dụng đến từ số hạng phạt. Không thấy bằng chứng bước lọc cứng ("chứng nhận") giúp thêm.
+- Khi người không nhường, va chạm tăng từ 4% lên 26% số lượt. Mọi số liệu khác trong trang này đều đo với người biết nhường.
 
 ## Bản v3 thay đổi gì (bộ mô-đun, văn phòng MuJoCo)
 
@@ -43,7 +77,7 @@ So theo cặp, cùng văn phòng, cùng máy, trước và sau. Số liệu gố
 - **Đọc câu:** câu "đời thường" ở bảng trên được tạo bằng cách thay từ tự động. Ngoài ra có 44 câu viết tay trong `tests/golden/instructions.json`; 20 câu giữ lại đều đọc đúng đích, hướng rẽ và phía cửa. Các câu này do trợ lý lập trình AI viết, chưa phải câu của người dùng thật.
 - **Đã thử và bỏ** vì không có lợi trên val: dùng phía cửa khi xuất phát từ hành lang (SR −2 ± 2,5), đòi bằng chứng về loại phòng trước khi nhận kệ sách (−5 ± 2,6), bỏ qua đích khi chưa rời phòng đầu (−6 ± 3,1), xoá dấu va chạm trước khi bỏ cuộc (SR không đổi, chạm nhiều hơn).
 
-**Lỗi đã biết của bộ sinh câu:** 7/45 lượt test và 14/100 lượt val có câu chỉ dẫn sai phòng, vì đích được tính xuyên qua tường. Ở 38 lượt test còn lại, bộ mô-đun v3 đạt 38/38 và VLA (mã cũ) đạt 74%. Chưa sửa, vì sửa sẽ đổi thước đo và dữ liệu train; nên sửa cùng lần train lại tiếp theo.
+**Lỗi đã biết của bộ sinh câu:** 7/45 lượt test và 14/100 lượt val có câu chỉ dẫn sai phòng, vì đích được tính xuyên qua tường. Ở 38 lượt test còn lại, bộ mô-đun v3 đạt 38/38 và VLA (mã cũ) đạt 74%. Phiên bản 1 giữ nguyên lỗi này để số liệu cũ còn so được; phiên bản 2 đã sửa.
 
 ## Các phần
 
@@ -54,6 +88,8 @@ So theo cặp, cùng văn phòng, cùng máy, trước và sau. Số liệu gố
 | Lớp an toàn (MPPI + điều kiện rào chắn) | `safety/cage.py` |
 | Đọc câu chỉ dẫn | `vln_planner/instruction.py` |
 | Bộ điều hướng mô-đun và expert | `vln_planner/modular.py` |
+| Bám lộ trình trong câu | `vln_planner/route.py` |
+| Phép thử ngôn ngữ, thí nghiệm train nhiều seed | `language_ablation.py`, `vla_policy/experiments.py` |
 | Hai trình mô phỏng | `sim/mujoco_office.py`, `sim/habitat_office.py` |
 | Video tổng quan | `visualization/render.py` |
 
@@ -84,11 +120,14 @@ python -m g1_office_vln_vla.vla_policy.serve --no-4bit --adapter g1_office_vln_v
 python -m g1_office_vln_vla.rollout --split test --policy vla --workers 12 --per-scene 1 --episodes 45 --out runs/eval
 ```
 
+Thí nghiệm train lại từng phần, nhiều seed: `colab_g1_experiments.ipynb` (đã soạn, chưa chạy; xem thời gian bằng `python -m g1_office_vln_vla.vla_policy.experiments --list`).
+
 Train từ đầu: mở `colab_g1_vln_v2.ipynb` trên Colab với GPU L4. Notebook này theo quy trình đã chạy ngày 23/12, nhưng bản thân nó chưa được chạy trọn từ đầu tới cuối.
 
 ## Bài học khi train
 
-- **Kiểm tra nhãn trước khi train.** Chạy `rollout --policy vla --beta 1.1 --record ...`: robot làm đúng y theo nhãn, không cần mô hình. SR ở đây là trần của mô hình. Bản nhãn đầu tiên cho SR 0% vì nó ra lệnh quay khi đích nằm trong vùng mù sát chân robot.
+- **Kiểm tra nhãn trước khi train.** Chạy `rollout --policy vla --beta 1.1 --record ...`: robot làm đúng y theo nhãn, không cần mô hình. SR thấp ở đây nghĩa là nhãn sai. Bản nhãn đầu tiên cho SR 0% vì nó ra lệnh quay khi đích nằm trong vùng mù sát chân robot. Đây không phải trần của mô hình: mô hình học từ bộ nhãn đó vẫn đạt 23%.
+- **Chạy VLA với OpenCV 4.** OpenCV 5 vẽ tên vật trên bản đồ bằng phông khác với lúc train.
 - **Colab không khai báo driver EGL của NVIDIA**, nên mô phỏng lặng lẽ render bằng CPU, chậm hơn khoảng 15 lần. Mục 1 của notebook đã xử lý.
 - Trên L4: train khoảng 0,5 giây/mẫu; suy luận khoảng 0,3 giây/lần gọi khi gom lô.
 

@@ -12,7 +12,7 @@ Robot nhận một câu chỉ dẫn bằng tiếng Anh, ví dụ *"Leave the roo
 
 1. **Bản đồ:** ảnh depth được dựng thành bản đồ, kèm vị trí vật thể và người.
 2. **Policy:** Qwen3-VL-4B + LoRA đọc câu chỉ dẫn, ảnh camera và bản đồ, rồi chọn điểm cần tới, góc cần quay hoặc dừng.
-3. **Lớp an toàn:** bộ điều khiển MPPI chọn vận tốc sao cho không chạm vật cản đã có trên bản đồ và giữ khoảng cách với người.
+3. **Lớp an toàn:** bộ điều khiển MPPI chọn vận tốc để tránh vật cản đã có trên bản đồ và giữ khoảng cách với người. Khi người không nhường robot, vẫn có 26% số lượt va chạm.
 
 Dự án còn có một bộ điều hướng mô-đun dùng luật viết sẵn, không cần train và không cần GPU, để so sánh.
 
@@ -25,6 +25,8 @@ Dự án còn có một bộ điều hướng mô-đun dùng luật viết sẵn
 | VLA (Qwen3-VL-4B + LoRA) | 69% | 7% | 88% | 21% |
 | Bộ điều hướng mô-đun, bản v3 | **91%** | 2% | chưa đo | |
 | Bộ điều hướng mô-đun, trước v3 | 84% | 2% | **96%** | 4% |
+
+**Điểm số này chưa chứng minh robot làm theo lộ trình.** Trên 100 văn phòng test khác, bộ mô-đun đạt gần như nhau dù câu đầy đủ (86%), chỉ còn "Go to the sofa." (83%) hay bị đảo trái/phải (85%). Trên bộ văn phòng mới, nơi chỉ lộ trình phân biệt được đích, một bộ luật biết đếm cửa đạt 90%, và chỉ còn 22% khi câu mất lộ trình (50 văn phòng val).
 
 Số liệu VLA và Habitat đo bằng mã trước v3; bản v3 mới chỉ đo được bộ mô-đun ở văn phòng. VLA chưa vượt bộ mô-đun. Sai số khoảng ±7–10 điểm. Phép thử tắt từng phần, bài học khi train và các giới hạn nằm trong [README của package](g1_office_vln_vla/README.md).
 
@@ -67,7 +69,7 @@ Trên Windows có thể bấm đúp `run_demo.bat` để mở demo. Demo này kh
 
 ## Train và chạy VLA
 
-Mở [`colab_g1_vln_v2.ipynb`](g1_office_vln_vla/colab_g1_vln_v2.ipynb) trên Google Colab với GPU L4. Notebook chưa được chạy trọn từ đầu tới cuối.
+Mở [`colab_g1_vln_v2.ipynb`](g1_office_vln_vla/colab_g1_vln_v2.ipynb) trên Google Colab với GPU L4. Notebook chưa được chạy trọn từ đầu tới cuối. Hai notebook khác: `colab_g1_language_eval.ipynb` đo xem VLA có dùng câu chỉ dẫn không, `colab_g1_experiments.ipynb` train lại từng phần với nhiều seed.
 
 Trọng số LoRA đã train không có trong repo vì vượt giới hạn 100 MB mỗi file của GitHub.
 

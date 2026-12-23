@@ -26,9 +26,20 @@ Dự án còn có một bộ điều hướng mô-đun dùng luật viết sẵn
 | Bộ điều hướng mô-đun, bản v3 | **91%** | 2% | chưa đo | |
 | Bộ điều hướng mô-đun, trước v3 | 84% | 2% | **96%** | 4% |
 
-**Điểm số này chưa chứng minh robot làm theo lộ trình.** Trên 100 văn phòng test khác, bộ mô-đun đạt gần như nhau dù câu đầy đủ (86%), chỉ còn "Go to the sofa." (83%) hay bị đảo trái/phải (85%). Trên bộ văn phòng mới, nơi chỉ lộ trình phân biệt được đích, một bộ luật biết đếm cửa đạt 90%, và chỉ còn 22% khi câu mất lộ trình (50 văn phòng val).
+**Robot có làm theo câu không?** Trên 100 văn phòng test khác, SR của ba cách lái khi câu giữ nguyên, chỉ còn "Go to the sofa.", và bị đảo trái/phải:
 
-Số liệu VLA và Habitat đo bằng mã trước v3; bản v3 mới chỉ đo được bộ mô-đun ở văn phòng. VLA chưa vượt bộ mô-đun. Sai số khoảng ±7–10 điểm. Phép thử tắt từng phần, bài học khi train và các giới hạn nằm trong [README của package](g1_office_vln_vla/README.md).
+| Văn phòng | Cách lái | Câu gốc | Chỉ tên vật | Đảo trái/phải |
+|---|---|---|---|---|
+| Kiểu cũ: tìm được vật là đủ | VLA | 78% | 55% | 56% |
+| | Bộ mô-đun v3 | 79% | 83% | 78% |
+| | Bộ luật biết đếm cửa | **87%** | 83% | 74% |
+| Kiểu mới: chỉ lộ trình phân biệt được đích | VLA (chưa train trên kiểu này) | 52% | 28% | 21% |
+| | Bộ mô-đun v3 | 11% | 11% | 12% |
+| | Bộ luật biết đếm cửa | **92%** | 11% | 40% |
+
+VLA có dùng câu chỉ dẫn, nhưng không hơn bộ mô-đun ở kiểu cũ và kém xa bộ luật biết đếm cửa ở kiểu mới.
+
+Ở bảng đầu, số liệu VLA và Habitat đo bằng mã trước v3; bảng thứ hai đo bằng mã v3. Sai số khoảng ±7–10 điểm. Phép thử tắt từng phần, bài học khi train và các giới hạn nằm trong [README của package](g1_office_vln_vla/README.md).
 
 ## Cài đặt
 
@@ -69,7 +80,7 @@ Trên Windows có thể bấm đúp `run_demo.bat` để mở demo. Demo này kh
 
 ## Train và chạy VLA
 
-Mở [`colab_g1_vln_v2.ipynb`](g1_office_vln_vla/colab_g1_vln_v2.ipynb) trên Google Colab với GPU L4. Notebook chưa được chạy trọn từ đầu tới cuối. Hai notebook khác: `colab_g1_language_eval.ipynb` đo xem VLA có dùng câu chỉ dẫn không, `colab_g1_experiments.ipynb` train lại từng phần với nhiều seed.
+Mở [`colab_g1_vln_v2.ipynb`](g1_office_vln_vla/colab_g1_vln_v2.ipynb) trên Google Colab với GPU L4. Notebook chưa được chạy trọn từ đầu tới cuối. Hai notebook khác: `colab_g1_language_eval.ipynb` đo xem VLA có dùng câu chỉ dẫn không (đã chạy, kết quả ở bảng trên), `colab_g1_experiments.ipynb` train lại từng phần với nhiều seed.
 
 Trọng số LoRA đã train không có trong repo vì vượt giới hạn 100 MB mỗi file của GitHub.
 

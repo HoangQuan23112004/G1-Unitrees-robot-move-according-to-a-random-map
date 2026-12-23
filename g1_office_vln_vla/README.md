@@ -20,7 +20,7 @@ Các dòng VLA và cột Habitat đo bằng mã trước v3, trên Colab. Dòng 
 Sai số (1 sigma) khoảng ±7 điểm ở văn phòng và ±7–10 điểm ở Habitat.
 
 - **VLA chưa vượt bộ điều hướng mô-đun.**
-- **Các điểm số này đo việc tìm đúng vật và dừng, chưa đo việc làm theo lộ trình.** Xem mục kế tiếp.
+- **Các điểm số này đo việc tìm đúng vật và dừng nhiều hơn việc làm theo lộ trình.** Xem mục kế tiếp.
 - **Bản đồ tự dựng là phần quan trọng nhất.** Mô hình luôn được train có bản đồ, nên phép thử này có thể phóng đại tác dụng của nó.
 - **Lớp an toàn giảm mạnh va chạm** (38% → 7%, 54% → 21%), nhưng chỉ khi người xung quanh nhường robot. Xem mục "Lớp an toàn". Ở văn phòng nó có vẻ làm giảm SR, nhưng chênh lệch này còn trong sai số.
 - **Chống quay vòng** chỉ hơn 5 điểm, trong sai số. Phần lớn tiến bộ đến từ sửa nhãn và DAgger.
@@ -31,19 +31,24 @@ So với bản cũ (v1), đo riêng trên 30 văn phòng test: v1 đạt SR 0%, 
 
 ## Robot có thật sự làm theo câu không?
 
-Phép thử: giữ nguyên toà nhà, điểm xuất phát và nhiễu, chỉ đổi câu. `label_only` là *"Go to the sofa."*; `lr_swapped` là câu gốc bị đảo left/right. Nếu robot làm theo lộ trình, SR phải giảm ở cả hai. Số liệu gốc ở `results/v4/`.
+Phép thử: giữ nguyên toà nhà, điểm xuất phát và nhiễu, chỉ đổi câu. `label_only` là *"Go to the sofa."*; `lr_swapped` là câu gốc bị đảo left/right. Nếu robot làm theo lộ trình, SR phải giảm ở cả hai. Mỗi ô là SR trên cùng 100 văn phòng test chưa từng dùng (3000–3099), sai số khoảng ±4–5 điểm. Dấu * là khác câu gốc có ý nghĩa thống kê (McNemar theo cặp, p < 0,05 sau hiệu chỉnh Holm cho 16 phép so). Số liệu gốc ở `results/v4/`.
 
-| Văn phòng | Cách lái | Số lượt | Câu gốc | Chỉ tên vật | Đảo trái/phải |
-|---|---|---|---|---|---|
-| Phiên bản 1 (dùng cho mọi số liệu ở trên), test | mô-đun v3 | 100 | 86% | 83% | 85% |
-| Phiên bản 2, val | mô-đun v3 | 50 | 22% | 22% | 22% |
-| Phiên bản 2, val | mô-đun bám lộ trình (`follower`) | 50 | **90%** | 22% | 34% |
-| Phiên bản 2, val | expert (biết mặt bằng) | 40 | 98% | | |
+| Văn phòng | Cách lái | Câu gốc | Chỉ tên vật | Đảo trái/phải |
+|---|---|---|---|---|
+| Phiên bản 1 (dùng cho mọi số liệu ở trên) | VLA (loraB) | 78% | 55%* | 56%* |
+| | mô-đun v3 | 79% | 83% | 78% |
+| | mô-đun bám lộ trình (`follower`) | **87%** | 83% | 74%* |
+| Phiên bản 2 | VLA (loraB) | 52% | 28%* | 21%* |
+| | mô-đun v3 | 11% | 11% | 12% |
+| | mô-đun bám lộ trình (`follower`) | **92%** | 11%* | 40%* |
+| | expert (biết mặt bằng) | 100% | | |
 
+- **VLA có dùng câu chỉ dẫn:** sửa câu làm nó giảm 22–31 điểm. Nhưng nó không hơn bộ mô-đun ở phiên bản 1 (14 văn phòng chỉ VLA đạt, 15 ngược lại), và kém xa `follower` ở phiên bản 2 (4 và 44).
+- **Cách VLA hỏng ở phiên bản 2** (phân tích sau khi đã xem kết quả): 46/48 lượt thất bại là tự dừng, 39 lượt trong đó cách đích hơn 3 m. Lượt đo này không lưu vị trí cuối nên chưa biết nó dừng cạnh vật nào; từ nay số liệu có `end_pose` và `trail`, và `failures.py` phân loại được.
 - **Phiên bản 1 không đòi hỏi lộ trình:** vật đích thường là vật duy nhất thuộc loại đó, nên chỉ cần tìm ra nó. Ngoài ra phần nhận hướng rẽ và phía cửa của bộ mô-đun gần như không bao giờ được kích hoạt.
 - **Phiên bản 2** (`--office-version 2`) có hai loại phòng, mỗi loại ba phòng, nên chỉ lộ trình mới phân biệt được đích. Bản này cũng sửa lỗi nêu sai phòng và đòi robot dừng trong đúng phòng.
-- **`follower`** (`vln_planner/route.py`) đếm cửa trên bản đồ robot tự dựng. Nó được phát triển trên văn phòng 950–999 và đo một lần trên 900–949.
-- **VLA:** xem `colab_g1_language_eval.ipynb`. loraB được train trên phiên bản 1, nên SR thấp ở phiên bản 2 có thể chỉ do lệch phân bố.
+- **`follower`** (`vln_planner/route.py`) đếm cửa trên bản đồ robot tự dựng. Nó được phát triển trên văn phòng 950–999, rồi đo một lần trên 900–949 (90%) và một lần trên tập test.
+- loraB được train trên phiên bản 1, nên SR thấp ở phiên bản 2 có thể chỉ do lệch phân bố.
 
 ```bash
 python -m g1_office_vln_vla.language_ablation --split val --policy follower --office-version 2 --n 50
@@ -89,7 +94,7 @@ So theo cặp, cùng văn phòng, cùng máy, trước và sau. Số liệu gố
 | Đọc câu chỉ dẫn | `vln_planner/instruction.py` |
 | Bộ điều hướng mô-đun và expert | `vln_planner/modular.py` |
 | Bám lộ trình trong câu | `vln_planner/route.py` |
-| Phép thử ngôn ngữ, thí nghiệm train nhiều seed | `language_ablation.py`, `vla_policy/experiments.py` |
+| Phép thử ngôn ngữ, phân loại lượt hỏng, thí nghiệm train nhiều seed | `language_ablation.py`, `failures.py`, `vla_policy/experiments.py` |
 | Hai trình mô phỏng | `sim/mujoco_office.py`, `sim/habitat_office.py` |
 | Video tổng quan | `visualization/render.py` |
 

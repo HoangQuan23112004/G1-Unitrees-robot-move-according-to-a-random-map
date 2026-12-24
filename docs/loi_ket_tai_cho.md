@@ -66,3 +66,25 @@ Cách 2 và 3 phải tăng phiên bản và đo lại mọi bên, nên chỉ là
 Từ gói sau, lượt đo VLA phải ghi quyết định từng bước: loại hành động, điểm ảnh, có tìm được đường không, lý do lồng an toàn giảm tốc. Thiếu log này thì không phân biệt được robot kẹt vì bộ điều khiển hay vì mô hình.
 
 Log từng bước: `runs/goi3_local/trace_v1`, `trace_v2`; số đếm nhãn: `runs/goi3_local/labels_v1`, `labels_v2`. Các file này chỉ có trên máy.
+
+## Sửa bộ điều khiển: `--fixes` (24/12/2026)
+
+Ba công tắc trong `runner.run_episode`, mặc định tắt, nên mọi số đã công bố và notebook gói ba không đổi. Mã khoá ở commit ad250d1.
+
+| Công tắc | Làm gì |
+|---|---|
+| `path` (chỉ VLA) | Không chọn đường dài hơn 1,5 lần đường ngắn nhất cộng 0,5 m. Không có đường tới điểm ảnh thì đi tới chỗ gần đó nhất tới được, không đi thẳng xuyên vật cản |
+| `aside` | Không quay được thì nhích ra xa vật cản rồi quay tiếp; kéo dài 4 giây thì báo cho policy là bị kẹt |
+| `back_off` | Quanh quẩn trong 0,5 m suốt 10 giây thì lùi 1,2 m theo đường vừa đi (lần sau 1,8 m, rồi 2,4 m), nhìn lại chỗ cũ và quyết định lại |
+
+### Quy ước cho lần xác nhận, ghi trước khi chạy
+
+Ba cách được thiết kế và chỉnh trên val 900–999, nên số trên val không phải bằng chứng độc lập. Xác nhận **một lần** trên văn phòng 40000–40099, phiên bản 1 và 2. Dải này thuộc tập train, chưa ai dùng, và nằm ngoài gói ba.
+
+- **Cách nào vào lần xác nhận:** cách nào chạy riêng trên val làm hỏng nhiều lượt hơn số lượt nó cứu thì bỏ trước. Các cách còn lại được bật cùng lúc.
+- **Chỉ số chính:** SR khi robot làm theo nhãn, 200 lượt, có sửa so với không sửa, theo cặp từng văn phòng. Báo số lượt hỏng thành đạt, đạt thành hỏng và p McNemar chính xác.
+- **Chỉ số phụ:** số lượt kẹt từ 30 giây, số lượt có va chạm, số bước trung vị ở các lượt cả hai bên cùng đạt. Phép thử lệnh sai ở 40000–40049 (100 lượt) và `follower` ở 40000–40099 (200 lượt), cùng cách báo.
+- **Giữ** nếu cả bốn điều đúng: số lượt đạt thành hỏng không nhiều hơn số lượt hỏng thành đạt, ở cả làm theo nhãn lẫn `follower`; số lượt kẹt giảm; số lượt có va chạm tăng không quá 4 trên 200; không có lỗi phần mềm. Sai một điều thì không đề xuất dùng.
+- Sau lần này không chỉnh mã nữa. Phải chỉnh thì dùng dải văn phòng mới.
+- Kết quả chỉ nói về bộ điều khiển. Có giúp VLA hay không thì phải đo với VLA.
+- Bật các cách này cho số liệu chính thức nghĩa là đo lại mọi bên, do người dùng quyết.

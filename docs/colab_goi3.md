@@ -111,7 +111,7 @@ Hai lượt kẹt của chuyên gia là 5011 (vẫn tới đích) và 5157 (hế
 
 ## Mã và cách chạy
 
-Notebook: `g1_office_vln_vla/colab_g1_from_loraB.ipynb`, kết quả ở `MyDrive/g1_from_loraB`. Kế hoạch từng bước nằm trong `vla_policy/experiments.py` (`plan_continue`), xem mà không chạy gì:
+**Chỉ dùng bản đóng băng** `runs/colab_goi3/colab_g1_from_loraB_5361920.ipynb` (SHA-256 `0e22669a95fc24aa7a596b974062f54c7dae9eb7ce61c7f3f5b50cf34b6dbfcb`), kết quả ở `MyDrive/g1_from_loraB`. File `g1_office_vln_vla/colab_g1_from_loraB.ipynb` trong kho đã được sinh lại từ mã mới hơn (có `--fixes`), không dùng để train gói ba. Mất bản đóng băng thì lấy lại bằng Git Bash: `git show 5361920:g1_office_vln_vla/colab_g1_from_loraB.ipynb`. Kế hoạch từng bước nằm trong `vla_policy/experiments.py` (`plan_continue`), xem mà không chạy gì:
 
 ```bash
 python -m g1_office_vln_vla.vla_policy.experiments --groups continue --seeds 0 --baseline <thư mục loraB> --list

@@ -177,8 +177,10 @@ def plan_continue(seeds: Sequence[int], runs: str, baseline: str, quick: bool = 
                              ("data_v2", "data_v1", f"data_v2_dagger{s}", f"data_v1_dagger{s}")))
         checked = [evaluate(f"from_v{v}_{s}", f"from_v{v}_{s}", (f"from_v{v}_{s}",), "val", "val", 0, n_val) for v in (2, 1)]
         files = " ".join(f"{runs}/{c}/metrics_mujoco_val_vla.json" for c in checked)
+        infos = " ".join(f"{runs}/from_v{v}_{s}/train_info.json" for v in (2, 1))
         done = f"{runs}/check_{s}.txt"
-        out.append(Stage(f"check_{s}", (f"python -m g1_office_vln_vla.vla_policy.experiments --check {files} > {done}.tmp && mv {done}.tmp {done}",), 0, done, tuple(checked)))
+        cmd = f"python -m g1_office_vln_vla.vla_policy.experiments --check {files} --same-samples {infos} > {done}.tmp && mv {done}.tmp {done}"
+        out.append(Stage(f"check_{s}", (cmd,), 0, done, tuple(checked)))
         for v in (2, 1):
             evaluate(f"from_v{v}_{s}", f"from_v{v}_{s}", (f"from_v{v}_{s}", f"check_{s}"), "full", split, offset, n_test)
     return out
@@ -210,6 +212,14 @@ def technical_faults(metrics: Dict) -> List[str]:
     if not rows or np.median([r["path_m"] for r in rows]) < 1.0:
         out.append("half of the robots walked less than 1 m")
     return out
+
+
+def unequal_samples(a: Dict, b: Dict) -> List[str]:
+    """Were two models trained on equally many samples of each part? Not if Colab disconnected between the two trainings: the
+    DAgger data is then collected again and can come out with another size."""
+    used = [[p["used"] for p in info["parts"]] for info in (a, b)]
+    return [] if used[0] == used[1] else [f"the two models were trained on {used[0]} and {used[1]} samples per part. Train again on the data that is on this machine: "
+                                          "move away the folder of the model trained first (if the data is gone, of both) and its eval_..._val folder, then start again"]
 
 
 def pending(stages: Sequence[Stage]) -> List[Stage]:
@@ -385,13 +395,17 @@ def main() -> None:
     ap.add_argument("--models", nargs="+", default=[], help="with --groups forget: finished models in the runs folder, such as from_v2_0")
     ap.add_argument("--max-hours", type=float, default=0, help="stop when the measured speed says that the whole plan takes longer (0: no limit)")
     ap.add_argument("--check", nargs="+", metavar="METRICS", help="exit with an error if these results show a technical fault")
+    ap.add_argument("--same-samples", nargs=2, default=[], metavar="TRAIN_INFO", help="with --check: exit with an error if two models were trained on unequal numbers of samples")
     ap.add_argument("--quick", action="store_true", help="a tiny run of every stage on val offices; its numbers mean nothing")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--report", action="store_true")
     a = ap.parse_args()
     runs = Path(a.runs)
     if a.check:
-        bad = [f"{f}: {x}" for f in a.check for x in technical_faults(json.loads(Path(f).read_text(encoding="utf-8")))]
+        load = lambda f: json.loads(Path(f).read_text(encoding="utf-8"))
+        bad = [f"{f}: {x}" for f in a.check for x in technical_faults(load(f))]
+        if a.same_samples:
+            bad += unequal_samples(*map(load, a.same_samples))
         sys.exit("\n".join(bad) if bad else print("no technical fault"))
     if set(a.groups) & set(ALONE) and (len(a.groups) > 1 or not a.baseline):
         ap.error(f"{' and '.join(ALONE)} run alone and need --baseline")

@@ -6,6 +6,7 @@ import json
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -190,9 +191,8 @@ def test_continue_uses_offices_that_nobody_has_used():
     assert forget == {"test": set(range(5200, 5300))}
     assert {options(s.commands[0]).office_version for s in ex.plan_forget(["from_v2_0"], "/runs", "/content/lora")} == {1}
     results = Path(ex.__file__).parents[1] / "results"
-    measured = {int(x) for f in results.rglob("*.json") for x in re.findall(r'"scene": "office2?_(\d+)"', f.read_text(encoding="utf-8"))}
-    if not (results / "from_loraB").exists():                             # until this experiment itself has been run
-        assert not measured & {*new["test"], *forget["test"]}
+    measured = {int(x) for f in results.rglob("*.json") if "from_loraB" not in f.parts for x in re.findall(r'"scene": "office2?_(\d+)"', f.read_text(encoding="utf-8"))}
+    assert not measured & {*new["test"], *forget["test"]}                  # results/from_loraB holds the results of this experiment itself
 
 
 def test_quick_continue_has_the_same_stages_and_uses_val_only():
@@ -270,6 +270,20 @@ def test_check_finds_technical_faults_only():
     assert "not an action" in ex.technical_faults(dict(failed=[], episodes=[row(invalid_actions=5)]))[0]
     assert "less than 1 m" in ex.technical_faults(dict(failed=[], episodes=[row(path_m=0.2)] * 3))[0]
     assert "logged" in ex.technical_faults(dict(failed=[], episodes=[row(decisions=[])]))[0]
+
+
+def test_check_stops_when_the_branches_had_unequal_samples(tmp_path):
+    stage = next(s for s in CONT if s.name == "check_0")
+    assert "--same-samples /runs/from_v2_0/train_info.json /runs/from_v1_0/train_info.json" in stage.commands[0]
+    metrics = tmp_path / "metrics.json"
+    metrics.write_text(json.dumps(dict(failed=[], episodes=[dict(path_m=4.0, invalid_actions=0, decisions=[dict(step=0, action="STOP()")])])))
+    for name, used in (("a", (400, 90)), ("b", (400, 90)), ("c", (400, 87))):
+        (tmp_path / name).write_text(json.dumps(dict(parts=[dict(used=n) for n in used])))
+    check = [sys.executable, "-m", "g1_office_vln_vla.vla_policy.experiments", "--check", str(metrics), "--same-samples"]
+    code = lambda x, y: subprocess.run([*check, str(tmp_path / x), str(tmp_path / y)], capture_output=True, text=True)
+    assert code("a", "b").returncode == 0
+    wrong = code("a", "c")
+    assert wrong.returncode == 1 and "[400, 90] and [400, 87]" in wrong.stderr
 
 
 def test_report_of_the_continued_models(tmp_path):

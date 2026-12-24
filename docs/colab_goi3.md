@@ -93,6 +93,7 @@ Dùng kết quả gói hai để quyết định có làm gói ba hay không th�
 
 - Phiên bản 1 và 2 khác nhau nhiều điểm: phiên bản 2 có nhiều vật cùng loại, và khoảng 15% câu phiên bản 1 nêu sai phòng. Hiệu hai nhánh cho biết cả gói dữ liệu có giúp không, không cho biết nhờ điểm nào.
 - Mọi seed đều bắt đầu từ cùng loraB. Ba seed chỉ thay văn phòng DAgger, thứ tự mẫu và phép lật ảnh, nên kết luận chỉ đúng khi train tiếp từ loraB.
+- Hai nhánh có số mẫu bằng nhau và cùng seed, nhưng thứ tự rút mẫu không giống hệt nhau, vì trọng số rút tính theo tỉ lệ hành động của từng kho.
 - Hai nhánh không hiệu nghĩa là không thấy khác biệt ở mức 240 bước, không phải là dữ liệu phiên bản 2 vô ích.
 - Trước khi thay loraB bằng nhánh nào, phải đo lại cả ở Habitat, vì hai nhánh không học thêm Habitat và có thể quên. Phần Habitat chưa tính vào giờ ở trên.
 
@@ -108,5 +109,6 @@ python -m g1_office_vln_vla.vla_policy.experiments --groups continue --seeds 0 -
 - **Nhãn quay bị chặn** (như văn phòng 917 trong [loi_ket_tai_cho.md](loi_ket_tai_cho.md)): mỗi nhãn quay có ghi `turn_blocked`, và `parts` ghi tổng số. Chỉ để báo cáo, không lọc bỏ mẫu.
 - **Log quyết định của VLA**: `decisions` trong file số liệu ghi hành động, có tìm được đường không, lồng an toàn giữ robot vì lý do gì. Bật hay tắt log cho kết quả y hệt.
 - **Lỗi kỹ thuật trên val** (`--check`): có cảnh hỏng, không có log quyết định, hơn 5% câu trả lời không phải hành động, hoặc quá nửa số robot đi dưới 1 m. Gặp một trong bốn thì chuỗi dừng trước khi động tới văn phòng test.
+- **Hai nhánh lệch số mẫu** (`--same-samples`, cùng bước với `--check`): so số mẫu đã dùng của từng phần trong hai file `train_info.json`, lệch thì dừng. Chuyện này có thể xảy ra khi Colab ngắt giữa lúc train hai nhánh, vì dữ liệu DAgger phải thu lại. Khi đó train lại nhánh trước trên dữ liệu đang có, không so tiếp.
 - **Giới hạn 6,5 giờ** (chưa kể cài đặt và chạy thử): lượt chạy thử đo tốc độ train; khi chạy thật, trước mỗi bước chuỗi tính lại tổng giờ theo tốc độ đã đo và tự dừng nếu vượt. Thời gian được cộng dồn qua các lần Colab ngắt.
 - Bộ điều khiển không đổi: 19 lượt chạy lại (6 `follower`, 6 mô-đun, 7 làm theo nhãn, có văn phòng 917) khớp từng vị trí với kết quả đã lưu.

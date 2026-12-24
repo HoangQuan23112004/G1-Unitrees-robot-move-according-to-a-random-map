@@ -57,21 +57,21 @@ Nếu một số nào vào bài báo thì chạy cả seed 1 và 2, dù seed 0 c
 
 ## Thời gian trên L4
 
-Tốc độ đo hôm nay: train 0,111 phút mỗi bước (map_full_0 và more_0 như nhau); thầy lái 480 lượt hết 5,3 phút; đo 100 lượt hết 13,0 phút (loraB, 86 bước mỗi lượt) đến 27,7 phút (map_full_0, 179 bước mỗi lượt). DAgger 200 lượt **chưa đo được**: lấy 25–47 phút, cập nhật khi `data_dagger0` xong.
+Tốc độ đo hôm nay: train 0,111 phút mỗi bước (map_full_0 và more_0 như nhau); thầy lái 480 lượt hết 5,3 phút; đo 100 lượt hết 13,0 phút (loraB, 86 bước mỗi lượt) đến 27,7 phút (map_full_0, 179 bước mỗi lượt). DAgger 200 lượt hết 30,4 phút (`map_full_0` lái); loraB đi nhanh hơn nên lấy 25–31 phút.
 
 | Phần, tính bằng phút | Seed 0 | Mỗi seed thêm |
 |---|---|---|
 | Cài đặt và chạy thử | 30 | 0 |
 | Thầy lái, hai phiên bản | 11 | 0 |
-| DAgger, hai phiên bản | 50–94 | 50–94 |
+| DAgger, hai phiên bản | 50–62 | 50–62 |
 | Train hai nhánh | 54 | 54 |
 | Val, 2 × 30 lượt | 8–17 | 8–17 |
 | Test loraB, 200 lượt | 26 | 0 |
 | Test hai nhánh, 2 × 200 lượt | 52–111 | 52–111 |
-| **Tổng** | **3,9–5,7 giờ** | **2,7–4,6 giờ** |
+| **Tổng** | **3,9–5,2 giờ** | **2,7–4,1 giờ** |
 | Kiểm tra quên ở phiên bản 1, 2 × 100 lượt (nếu cần) | thêm 26–41 phút | thêm 13–28 phút |
 
-Ba seed trong cùng một phiên: **9,3–14,9 giờ**. Dùng 100 văn phòng test: seed 0 còn 3,2–4,6 giờ, ba seed 7,8–11,9 giờ. Mỗi phiên Colab mở lại tốn thêm khoảng 40 phút cài đặt và thu lại ảnh thầy lái, cộng phần DAgger nếu mô hình của seed đó chưa train xong.
+Ba seed trong cùng một phiên: **9,3–13,3 giờ**. Dùng 100 văn phòng test: seed 0 còn 3,2–4,0 giờ, ba seed 7,8–10,3 giờ. Mỗi phiên Colab mở lại tốn thêm khoảng 40 phút cài đặt và thu lại ảnh thầy lái, cộng phần DAgger nếu mô hình của seed đó chưa train xong.
 
 ## Khi nào làm, khi nào không
 
@@ -82,8 +82,8 @@ Ba seed trong cùng một phiên: **9,3–14,9 giờ**. Dùng 100 văn phòng te
 - Người dùng không cần câu trả lời "dữ liệu phiên bản 2 có giúp không", hoặc muốn dành GPU cho việc khác.
 - `dagger_0` hơn loraB rõ (p chưa sửa dưới 0,05). Khi đó nên chạy seed 1 và 2 của gói hai trước, vì quy trình train từ đầu trên phiên bản 2 đã đáng theo.
 - Mục tiêu là vượt `follower` (92%). loraB mới đạt 61%, và không có gì cho thấy 240 bước bù được 31 điểm. Mục tiêu đó cần một kế hoạch khác, nhiều dữ liệu và nhiều bước hơn.
-- Trần của nhãn không đạt. Trước khi thuê GPU, cho robot làm đúng theo nhãn trên val ở cả hai phiên bản (`--beta 1.1`, chạy tại máy): SR dưới 95% thì sửa nhãn trước. Đã đo ngày 24/12/2026, 100 văn phòng val mỗi loại: phiên bản 1 đạt 96% [90–98], phiên bản 2 đạt 99% [95–100], nên điều kiện này qua. Cả 5 lượt hỏng đều là robot kẹt tại chỗ (từ giây 0–12 trên 75, không đi xa quá 0,5 m nữa) trong khi lồng an toàn liên tục giảm tốc; chưa tìm nguyên nhân.
-- Lượt chạy thử cho thấy seed 0 vượt 6,5 giờ: dừng và hỏi lại người dùng.
+- Trần của nhãn không đạt. Trước khi thuê GPU, cho robot làm đúng theo nhãn trên val ở cả hai phiên bản (`--beta 1.1`, chạy tại máy): SR dưới 95% thì sửa nhãn trước. Đã đo ngày 24/12/2026, 100 văn phòng val mỗi loại: phiên bản 1 đạt 96% [90–98], phiên bản 2 đạt 99% [95–100], nên điều kiện này qua. Cả 5 lượt hỏng đều là robot kẹt tại chỗ (từ giây 0–12 trên 75, không đi xa quá 0,5 m nữa) trong khi lồng an toàn liên tục giảm tốc; nguyên nhân ở [loi_ket_tai_cho.md](loi_ket_tai_cho.md).
+- Lượt chạy thử cho thấy seed 0 vượt 6 giờ: dừng và hỏi lại người dùng.
 
 Dùng kết quả gói hai để quyết định có làm gói ba hay không thì không phải chỉnh theo test: công thức train đã chốt ở trên, và lần đo cuối dùng văn phòng mới.
 

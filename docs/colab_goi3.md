@@ -15,7 +15,7 @@ Gói hai so `dagger_0` với loraB, nhưng hai mô hình khác nhau nhiều th�
 | Dữ liệu Habitat | có | không |
 | Ảnh bản đồ và nhãn lúc thu | mã trước v3; vòng lora0 dùng nhãn cũ còn lỗi | mã hiện tại |
 
-Nguồn: `train_info.json` trong `g1_lora0.tgz`, `g1_loraA.tgz`, `g1_loraB.tgz` và trong `MyDrive/g1_experiments`.
+Nguồn: `train_info.json` trong `g1_lora0.tgz`, `g1_loraA.tgz`, `g1_loraB.tgz` và trong `MyDrive/g1_experiments`. Lệnh train của lora0 không còn trong log, nên 16 mẫu mỗi bước ở vòng đó là giả định theo giá trị mặc định của `train.py`; số bước và số mẫu trong kho thì có ghi.
 
 Vì vậy `dagger_0` thua loraB thì chưa kết luận được rằng dữ liệu phiên bản 2 không giúp, và thắng cũng chưa chắc là nhờ phiên bản 2.
 

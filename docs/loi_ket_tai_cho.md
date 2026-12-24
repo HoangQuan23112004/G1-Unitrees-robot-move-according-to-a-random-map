@@ -27,6 +27,8 @@ Tiêu chí: từ 30 giây trở lên, mọi vị trí đều nằm trong vòng 0
 | Tập đo | Kết quả |
 |---|---|
 | 4000–4099 phiên bản 2: chuyên gia, `follower`, mô-đun | 0 lượt |
+| 5000–5199 phiên bản 2: chuyên gia | 2/200 lượt: 5011 (vẫn tới đích) và 5157 (hỏng). Chưa tìm nguyên nhân |
+| 5000–5199 phiên bản 2: `follower`, mô-đun | 0/200 lượt mỗi bộ |
 | 3000–3099, câu gốc: `follower` và mô-đun, chạy lại 27 lượt hết giờ | 0 lượt, dài nhất 22 giây (tính từ điểm đầu đoạn); kết quả chạy lại khớp bản đã lưu |
 | 3000–3099, VLA | Không kiểm được: chưa lưu `trail`. Trong 21 lượt hết giờ (câu gốc), 1 lượt bị lồng an toàn giảm tốc hơn nửa thời gian |
 | 4000–4099 phiên bản 2: loraB | 2 lượt, cả hai hỏng |
@@ -34,7 +36,7 @@ Tiêu chí: từ 30 giây trở lên, mọi vị trí đều nằm trong vòng 0
 | 4000–4099 phiên bản 2: `more_0` | 6 lượt, 5 hỏng |
 | 4000–4099 phiên bản 2: `dagger_0` | 3 lượt, cả ba hỏng |
 
-- Số của `follower`, mô-đun và chuyên gia không bị ảnh hưởng ở các lượt đã kiểm.
+- Số của `follower` và mô-đun không bị ảnh hưởng ở các lượt đã kiểm. Chuyên gia có 2 lượt kẹt ở 5000–5199.
 - Các mô hình VLA có đứng một chỗ lâu, nhưng **chưa biết có cùng nguyên nhân hay không**, vì lượt đo VLA không ghi quyết định từng bước. Một phần chắc chắn khác: `map_full_0` có 4 lượt và `more_0` có 3 lượt hỏng khi robot đã ở cách đích dưới 1 m mà không ra lệnh dừng.
 - Không được trừ các lượt này khỏi kết quả. Đó là hành vi của cả hệ thống, và mọi mô hình VLA dùng chung bộ điều khiển.
 

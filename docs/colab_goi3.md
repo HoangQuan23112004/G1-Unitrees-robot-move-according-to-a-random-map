@@ -97,6 +97,18 @@ Dùng kết quả gói hai để quyết định có làm gói ba hay không th�
 - Hai nhánh không hiệu nghĩa là không thấy khác biệt ở mức 240 bước, không phải là dữ liệu phiên bản 2 vô ích.
 - Trước khi thay loraB bằng nhánh nào, phải đo lại cả ở Habitat, vì hai nhánh không học thêm Habitat và có thể quên. Phần Habitat chưa tính vào giờ ở trên.
 
+## Mốc đã đo tại máy (24/12/2026)
+
+Test 5000–5199, phiên bản 2, câu gốc, 200 lượt mỗi bộ, không cảnh nào hỏng. Số liệu gốc: `g1_office_vln_vla/results/from_loraB/`. Công thức gói ba đã đóng băng (commit 5361920) trước khi có các số này và không đổi theo chúng.
+
+| Bộ | SR (khoảng tin cậy 95%) | SPL | nDTW | Lượt có va chạm | Lượt kẹt ≥ 30 giây |
+|---|---|---|---|---|---|
+| Chuyên gia (biết trước mặt bằng) | 99,5% (97,2–99,9) | 0,992 | 0,952 | 6 | 2 |
+| `follower` | 94,0% (89,8–96,5) | 0,853 | 0,858 | 6 | 0 |
+| Mô-đun | 17,5% (12,9–23,4) | 0,155 | 0,439 | 2 | 0 |
+
+Hai lượt kẹt của chuyên gia là 5011 (vẫn tới đích) và 5157 (hết 300 bước, tức 75 giây; lượt trượt duy nhất). Ở 5157 lồng an toàn bắt đi chậm 268 trên 300 bước. Chưa tìm nguyên nhân, và không sửa bộ điều khiển theo văn phòng test.
+
 ## Mã và cách chạy
 
 Notebook: `g1_office_vln_vla/colab_g1_from_loraB.ipynb`, kết quả ở `MyDrive/g1_from_loraB`. Kế hoạch từng bước nằm trong `vla_policy/experiments.py` (`plan_continue`), xem mà không chạy gì:

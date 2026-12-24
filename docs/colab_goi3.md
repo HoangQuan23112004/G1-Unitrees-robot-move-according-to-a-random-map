@@ -1,0 +1,94 @@
+# Gói ba (đề xuất): train tiếp từ loraB, dữ liệu phiên bản 2 so với phiên bản 1
+
+Soạn trưa 24/12/2026, khi gói hai đang chạy, **trước khi có kết quả của `more_0` và `dagger_0`**. Chưa viết mã, chưa chạy, người dùng chưa duyệt.
+
+## Vì sao cần
+
+Gói hai so `dagger_0` với loraB, nhưng hai mô hình khác nhau nhiều thứ cùng lúc, không chỉ dữ liệu văn phòng:
+
+| | loraB | dagger_0 |
+|---|---|---|
+| Các vòng, từ mô hình gốc | lora0 640 + loraA 400 + loraB 240 bước | map_full_0 600 + dagger_0 240 bước |
+| Tổng số bước (16 mẫu mỗi bước) | 1280 bước, 20 480 lượt mẫu | 840 bước, 13 440 lượt mẫu |
+| Số mẫu trong kho dữ liệu từng vòng | 27 376 / 20 736 / 17 302 | 20 723 / (20 723 + phần DAgger, chưa có) |
+| Văn phòng | phiên bản 1 | phiên bản 2 |
+| Dữ liệu Habitat | có | không |
+| Ảnh bản đồ và nhãn lúc thu | mã trước v3; vòng lora0 dùng nhãn cũ còn lỗi | mã hiện tại |
+
+Nguồn: `train_info.json` trong `g1_lora0.tgz`, `g1_loraA.tgz`, `g1_loraB.tgz` và trong `MyDrive/g1_experiments`.
+
+Vì vậy `dagger_0` thua loraB thì chưa kết luận được rằng dữ liệu phiên bản 2 không giúp, và thắng cũng chưa chắc là nhờ phiên bản 2.
+
+## Câu hỏi và hai nhánh
+
+Từ cùng một mô hình loraB, train thêm bằng dữ liệu phiên bản 2 có tốt hơn train thêm bằng dữ liệu phiên bản 1 không, khi đo ở văn phòng phiên bản 2?
+
+| | Nhánh 1 (`from_loraB_v2`) | Nhánh 2 (`from_loraB_v1`) |
+|---|---|---|
+| Điểm xuất phát | loraB | loraB |
+| Thầy lái | 480 lượt, phiên bản 2 | 480 lượt, phiên bản 1 |
+| DAgger, loraB lái, `--beta 0.25` | 200 lượt, phiên bản 2 | 200 lượt, phiên bản 1 |
+| Train | 240 bước, `--lr 5e-5` | giống hệt |
+
+- Hai nhánh dùng cùng số thứ tự văn phòng, chưa lần train nào dùng: thầy lái 30000–30079 và 31000–31079, DAgger từ 36000 + 1000 × seed. Cùng tỉ lệ nhiệm vụ route và object.
+- Số mẫu thu được sẽ khác nhau, vì độ dài đường đi khác nhau. Cắt ngẫu nhiên về số nhỏ hơn, riêng cho phần thầy lái và phần DAgger. Số lượt mẫu mô hình thật sự học bằng nhau sẵn: 240 × 16 = 3840.
+- Hai nhánh cùng dùng mã hiện tại và cùng không có Habitat, nên hai khác biệt này triệt tiêu trong phép trừ giữa hai nhánh.
+
+Số bước, tốc độ học và việc có DAgger lấy nguyên từ vòng loraB cũ. Các giá trị này được chốt ở đây, không chọn theo kết quả test 4000–4099 của gói hai.
+
+## Đo
+
+1. **Val 900–929, phiên bản 2, mỗi nhánh 30 lượt.** Chỉ để phát hiện hỏng kỹ thuật: cảnh lỗi, hành động sai cú pháp, robot đứng yên. Không dừng vì SR thấp.
+2. **Test 5000–5199, phiên bản 2, câu gốc, một lần duy nhất**: loraB và hai nhánh. Chưa mô hình hay luật nào được đo ở các văn phòng này. Đo thêm `follower`, mô-đun và chuyên gia tại máy, không tốn GPU.
+
+Đề xuất 200 văn phòng thay vì 100: nếu khoảng 30% văn phòng cho kết quả khác nhau giữa hai nhánh, 100 văn phòng chỉ phát hiện chắc (công suất 80%) chênh lệch từ khoảng 15 điểm, 200 văn phòng từ khoảng 11 điểm.
+
+So theo cặp, sửa Holm cho ba phép so:
+
+- **Chính: nhánh 1 − nhánh 2.** Dữ liệu phiên bản 2 có giúp hơn dữ liệu phiên bản 1 không.
+- Phụ: nhánh 1 − loraB, tức lợi ích thật khi thay mô hình.
+- Phụ: nhánh 2 − loraB, tức phần do train thêm và do mã mới.
+
+Nếu một số nào vào bài báo thì chạy cả seed 1 và 2, dù seed 0 cao hay thấp, và báo mọi seed.
+
+**Nếu muốn chọn thêm số bước (không khuyên).** Train cả hai nhánh ở 240 và 480 bước, đo trên val 900–999, lấy số bước có SR trung bình **của hai nhánh** cao nhất rồi dùng chung. Tốn thêm khoảng 2,6–3,6 giờ cho seed 0, mà 100 văn phòng val khó phân biệt hai lựa chọn chênh dưới 15 điểm.
+
+## Thời gian trên L4
+
+Tốc độ đo hôm nay: train 0,111 phút mỗi bước (map_full_0 và more_0 như nhau); thầy lái 480 lượt hết 5,3 phút; đo 100 lượt hết 13,0 phút (loraB, 86 bước mỗi lượt) đến 27,7 phút (map_full_0, 179 bước mỗi lượt). DAgger 200 lượt **chưa đo được**: lấy 25–47 phút, cập nhật khi `data_dagger0` xong.
+
+| Phần, tính bằng phút | Seed 0 | Mỗi seed thêm |
+|---|---|---|
+| Cài đặt và chạy thử | 30 | 0 |
+| Thầy lái, hai phiên bản | 11 | 0 |
+| DAgger, hai phiên bản | 50–94 | 50–94 |
+| Train hai nhánh | 54 | 54 |
+| Val, 2 × 30 lượt | 8–17 | 8–17 |
+| Test loraB, 200 lượt | 26 | 0 |
+| Test hai nhánh, 2 × 200 lượt | 52–111 | 52–111 |
+| **Tổng** | **3,9–5,7 giờ** | **2,7–4,6 giờ** |
+
+Ba seed trong cùng một phiên: **9,3–14,9 giờ**. Dùng 100 văn phòng test: seed 0 còn 3,2–4,6 giờ, ba seed 7,8–11,9 giờ. Mỗi phiên Colab mở lại tốn thêm khoảng 40 phút cài đặt và thu lại ảnh thầy lái, cộng phần DAgger nếu mô hình của seed đó chưa train xong.
+
+## Khi nào không làm
+
+- Người dùng không cần câu trả lời "dữ liệu phiên bản 2 có giúp không", hoặc muốn dành GPU cho việc khác.
+- `dagger_0` hơn loraB rõ (p chưa sửa dưới 0,05). Khi đó nên chạy seed 1 và 2 của gói hai trước, vì quy trình train từ đầu trên phiên bản 2 đã đáng theo.
+- Mục tiêu là vượt `follower` (92%). loraB mới đạt 61%, và không có gì cho thấy 240 bước bù được 31 điểm. Mục tiêu đó cần một kế hoạch khác, nhiều dữ liệu và nhiều bước hơn.
+- Trần của nhãn không đạt. Trước khi thuê GPU, cho robot làm đúng theo nhãn trên val ở cả hai phiên bản (`--beta 1.1`, chạy tại máy): SR dưới 95% thì sửa nhãn trước.
+- Lượt chạy thử cho thấy seed 0 vượt 6,5 giờ: dừng và hỏi lại người dùng.
+
+Dùng kết quả gói hai để quyết định có làm gói ba hay không thì không phải chỉnh theo test: công thức train đã chốt ở trên, và lần đo cuối dùng văn phòng mới.
+
+## Giới hạn biết trước
+
+- Phiên bản 1 và 2 khác nhau nhiều điểm: phiên bản 2 có nhiều vật cùng loại, và khoảng 15% câu phiên bản 1 nêu sai phòng. Hiệu hai nhánh cho biết cả gói dữ liệu có giúp không, không cho biết nhờ điểm nào.
+- Mọi seed đều bắt đầu từ cùng loraB. Ba seed chỉ thay văn phòng DAgger, thứ tự mẫu và phép lật ảnh, nên kết luận chỉ đúng khi train tiếp từ loraB.
+- Hai nhánh không hiệu nghĩa là không thấy khác biệt ở mức 240 bước, không phải là dữ liệu phiên bản 2 vô ích.
+- Trước khi thay loraB bằng nhánh nào, phải đo lại ở Habitat và ở văn phòng phiên bản 1, vì mô hình có thể quên. Chưa tính vào giờ ở trên.
+
+## Mã phải viết nếu được duyệt
+
+- `vla_policy/experiments.py`: nhóm `from_loraB`, văn phòng phiên bản 1 hoặc 2 cho từng tập dữ liệu, xuất phát từ một LoRA ngoài thư mục `runs`, số văn phòng test và phần bù chọn được, ba phép so ở trên.
+- `vla_policy/train.py`: tuỳ chọn cắt số mẫu, và ghi số mẫu trước và sau khi cắt vào `train_info.json`.
+- Test cho hai phần đó, chạy lại `build_notebook`, chạy thử `--quick` trên val.

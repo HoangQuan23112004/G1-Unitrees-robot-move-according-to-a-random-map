@@ -1,6 +1,6 @@
 # Gói hai, lượt thử một seed: trạng thái và cách bắt đầu
 
-Cập nhật: tối 23/12/2026. **Chưa chạy.** Dự kiến sáng 24/12/2026, bắt đầu khi người dùng bảo.
+Cập nhật: trưa 24/12/2026. **Đang chạy** từ 10:03, người dùng đã đồng ý (chỉ seed 0). loraB đạt 61%, `map_full_0` 38% trên test 4000–4099 phiên bản 2.
 
 ## Phạm vi
 
@@ -34,5 +34,6 @@ Colab ngắt giữa chừng: chạy lại từ mục 1. Phần đã xong nằm t
 
 - Mục 7 in báo cáo. Hai câu hỏi chính: train trên phiên bản 2 có giúp không (`dagger - loraB`), và có phải nhờ DAgger không (`dagger - more`).
 - Cùng 100 văn phòng, câu gốc, đã đo tại máy: chuyên gia 100%, `follower` 92%, mô-đun 15% (`g1_office_vln_vla/results/v4/test_4000-4099_*_v2.json`).
+- `dagger - loraB` không chỉ khác dữ liệu: loraB đã train 1280 bước (640 + 400 + 240) và có dữ liệu Habitat, `dagger_0` train 840 bước (600 + 240). Bảng đầy đủ và cách so công bằng hơn ở [colab_goi3.md](colab_goi3.md).
 - Một seed chỉ cho biết về một mô hình, không cho biết quy trình train nào tốt hơn.
 - Không đổi số bước train sau khi xem kết quả test.

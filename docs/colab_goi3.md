@@ -2,6 +2,8 @@
 
 Soạn trưa 24/12/2026, khi gói hai đang chạy, **trước khi có kết quả của `more_0` và `dagger_0`**. Chưa viết mã, chưa chạy, người dùng chưa duyệt.
 
+Kết quả sau đó: `dagger_0` 54%, loraB 61%, p chưa sửa 0,29. Theo quy tắc ở mục "Khi nào làm", gói ba được ưu tiên.
+
 ## Vì sao cần
 
 Gói hai so `dagger_0` với loraB, nhưng hai mô hình khác nhau nhiều thứ cùng lúc, không chỉ dữ liệu văn phòng:
@@ -10,7 +12,7 @@ Gói hai so `dagger_0` với loraB, nhưng hai mô hình khác nhau nhiều th�
 |---|---|---|
 | Các vòng, từ mô hình gốc | lora0 640 + loraA 400 + loraB 240 bước | map_full_0 600 + dagger_0 240 bước |
 | Tổng số bước (16 mẫu mỗi bước) | 1280 bước, 20 480 lượt mẫu | 840 bước, 13 440 lượt mẫu |
-| Số mẫu trong kho dữ liệu từng vòng | 27 376 / 20 736 / 17 302 | 20 723 / (20 723 + phần DAgger, chưa có) |
+| Số mẫu trong kho dữ liệu từng vòng | 27 376 / 20 736 / 17 302 | 20 723 / 28 822 |
 | Văn phòng | phiên bản 1 | phiên bản 2 |
 | Dữ liệu Habitat | có | không |
 | Ảnh bản đồ và nhãn lúc thu | mã trước v3; vòng lora0 dùng nhãn cũ còn lỗi | mã hiện tại |
@@ -82,7 +84,7 @@ Ba seed trong cùng một phiên: **9,3–13,3 giờ**. Dùng 100 văn phòng te
 - Người dùng không cần câu trả lời "dữ liệu phiên bản 2 có giúp không", hoặc muốn dành GPU cho việc khác.
 - `dagger_0` hơn loraB rõ (p chưa sửa dưới 0,05). Khi đó nên chạy seed 1 và 2 của gói hai trước, vì quy trình train từ đầu trên phiên bản 2 đã đáng theo.
 - Mục tiêu là vượt `follower` (92%). loraB mới đạt 61%, và không có gì cho thấy 240 bước bù được 31 điểm. Mục tiêu đó cần một kế hoạch khác, nhiều dữ liệu và nhiều bước hơn.
-- Trần của nhãn không đạt. Trước khi thuê GPU, cho robot làm đúng theo nhãn trên val ở cả hai phiên bản (`--beta 1.1`, chạy tại máy): SR dưới 95% thì sửa nhãn trước. Đã đo ngày 24/12/2026, 100 văn phòng val mỗi loại: phiên bản 1 đạt 96% [90–98], phiên bản 2 đạt 99% [95–100], nên điều kiện này qua. Cả 5 lượt hỏng đều là robot kẹt tại chỗ (từ giây 0–12 trên 75, không đi xa quá 0,5 m nữa) trong khi lồng an toàn liên tục giảm tốc; nguyên nhân ở [loi_ket_tai_cho.md](loi_ket_tai_cho.md).
+- Trần của nhãn không đạt. Trước khi thuê GPU, cho robot làm đúng theo nhãn trên val ở cả hai phiên bản (`--beta 1.1`, chạy tại máy): SR dưới 95% thì sửa nhãn trước. Đã đo ngày 24/12/2026, 100 văn phòng val mỗi loại: phiên bản 1 đạt 96% [90–98], phiên bản 2 đạt 99% [95–100], nên điều kiện này qua. Cả 5 lượt hỏng đều là robot kẹt tại chỗ (từ giây 0–12 trên 75, không đi xa quá 0,5 m nữa) trong khi lồng an toàn liên tục giảm tốc; nguyên nhân ở [loi_ket_tai_cho.md](loi_ket_tai_cho.md). Đã sửa nhãn cùng ngày; đo lại đạt 98% và 100%. Cả hai nhánh dùng nhãn đã sửa.
 - Lượt chạy thử cho thấy seed 0 vượt 6 giờ: dừng và hỏi lại người dùng.
 
 Dùng kết quả gói hai để quyết định có làm gói ba hay không thì không phải chỉnh theo test: công thức train đã chốt ở trên, và lần đo cuối dùng văn phòng mới.
@@ -96,6 +98,8 @@ Dùng kết quả gói hai để quyết định có làm gói ba hay không th�
 
 ## Mã phải viết nếu được duyệt
 
+- `runner.py`: ghi quyết định từng bước của VLA (loại hành động, điểm ảnh, có tìm được đường không, lý do lồng an toàn giảm tốc).
 - `vla_policy/experiments.py`: nhóm `from_loraB`, văn phòng phiên bản 1 hoặc 2 cho từng tập dữ liệu, xuất phát từ một LoRA ngoài thư mục `runs`, số văn phòng test và phần bù chọn được, ba phép so ở trên.
 - `vla_policy/train.py`: tuỳ chọn cắt số mẫu, và ghi số mẫu trước và sau khi cắt vào `train_info.json`.
-- Test cho hai phần đó, chạy lại `build_notebook`, chạy thử `--quick` trên val.
+- Kiểm nhãn DAgger trước khi train: đếm nhãn bảo quay trong khi robot sát vật và lồng an toàn không cho quay (như văn phòng 917 trong [loi_ket_tai_cho.md](loi_ket_tai_cho.md)).
+- Test cho các phần đó, chạy lại `build_notebook`, chạy thử `--quick` trên val.

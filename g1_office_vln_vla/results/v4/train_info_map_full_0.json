@@ -1,0 +1,21 @@
+{
+ "model": "Qwen/Qwen3-VL-4B-Instruct",
+ "seed": 0,
+ "init": null,
+ "data": [
+  "/content/data/full/*.jsonl"
+ ],
+ "samples": 20723,
+ "classes": {
+  "GOAL_R": 3384,
+  "GOAL_C": 8414,
+  "GOAL_L": 3586,
+  "TURN_L": 1798,
+  "STOP": 1888,
+  "TURN_R": 1653
+ },
+ "steps": 600,
+ "loss_first": 2.22783887386322,
+ "loss_last": 0.7166622370481491,
+ "peak_gb": 17.46
+}

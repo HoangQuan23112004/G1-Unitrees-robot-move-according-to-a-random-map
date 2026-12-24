@@ -1,6 +1,6 @@
 # Robot kẹt tại chỗ khi làm theo nhãn: chẩn đoán
 
-24/12/2026. Chỉ chẩn đoán, **chưa sửa mã**. Bộ điều khiển và cách tạo nhãn giữ nguyên tới khi gói hai đo xong.
+24/12/2026. **Đã sửa nhãn (cách 1 bên dưới), chưa sửa bộ điều khiển (cách 2 và 3).** Gói hai chạy bản mã f65dfe2, trước khi sửa. Mọi LoRA tới nay đều train bằng nhãn chưa sửa.
 
 ## Hiện tượng
 
@@ -22,31 +22,41 @@ Năm lượt đầu có chung một điểm: khi không tìm được đường 
 
 ## Ảnh hưởng tới số liệu đã có
 
-Tiêu chí: robot ở trong vòng 0,5 m từ 30 giây trở lên.
+Tiêu chí: từ 30 giây trở lên, mọi vị trí đều nằm trong vòng 0,5 m quanh tâm của đoạn đó.
 
 | Tập đo | Kết quả |
 |---|---|
 | 4000–4099 phiên bản 2: chuyên gia, `follower`, mô-đun | 0 lượt |
-| 3000–3099, câu gốc: `follower` và mô-đun, chạy lại 27 lượt hết giờ | 0 lượt, dài nhất 22 giây; kết quả chạy lại khớp bản đã lưu |
+| 3000–3099, câu gốc: `follower` và mô-đun, chạy lại 27 lượt hết giờ | 0 lượt, dài nhất 22 giây (tính từ điểm đầu đoạn); kết quả chạy lại khớp bản đã lưu |
 | 3000–3099, VLA | Không kiểm được: chưa lưu `trail`. Trong 21 lượt hết giờ (câu gốc), 1 lượt bị lồng an toàn giảm tốc hơn nửa thời gian |
 | 4000–4099 phiên bản 2: loraB | 2 lượt, cả hai hỏng |
 | 4000–4099 phiên bản 2: `map_full_0` | 14 lượt, 13 hỏng |
 | 4000–4099 phiên bản 2: `more_0` | 6 lượt, 5 hỏng |
+| 4000–4099 phiên bản 2: `dagger_0` | 3 lượt, cả ba hỏng |
 
 - Số của `follower`, mô-đun và chuyên gia không bị ảnh hưởng ở các lượt đã kiểm.
 - Các mô hình VLA có đứng một chỗ lâu, nhưng **chưa biết có cùng nguyên nhân hay không**, vì lượt đo VLA không ghi quyết định từng bước. Một phần chắc chắn khác: `map_full_0` có 4 lượt và `more_0` có 3 lượt hỏng khi robot đã ở cách đích dưới 1 m mà không ra lệnh dừng.
 - Không được trừ các lượt này khỏi kết quả. Đó là hành vi của cả hệ thống, và mọi mô hình VLA dùng chung bộ điều khiển.
 
-**Nhãn train hầu như không bị lỗi khi thầy lái.** Trên 20 văn phòng train mỗi phiên bản, nhãn GOAL lệch quá 45 độ so với đường của thầy là 1/536 (phiên bản 1) và 0/707 (phiên bản 2). Dữ liệu DAgger có thể nhiều hơn, vì mô hình hay đứng ở chỗ lạ; chưa đo.
+**Nhãn train hầu như không bị lỗi khi thầy lái.** Trên 20 văn phòng train mỗi phiên bản, nhãn GOAL lệch quá 45 độ so với đường của thầy là 1/536 (phiên bản 1) và 0/707 (phiên bản 2).
 
-## Đề xuất sửa
+**Trong dữ liệu DAgger lỗi này nhiều hơn.** Chạy lại 200 lượt DAgger của gói hai từ các hành động đã ghi, không cần mô hình: 160/3146 nhãn GOAL của nhiệm vụ route (5,1%) lệch quá 45 độ, ở 19/167 lượt, riêng một lượt chiếm 110 nhãn. Đây là ước lượng: chỉ tính 4436/5762 nhãn có vị trí chạy lại lệch dưới 0,15 m so với bản gốc. Nhãn đã sửa đổi 147/160 trường hợp thành lệnh quay.
 
-Chưa cách nào được thử.
+## Cách sửa
 
-1. **`decision_to_label`**: nếu hướng tới điểm ảnh lệch quá 45 độ so với đoạn đầu đường của thầy thì ra nhãn quay về phía đoạn đầu đó. Chỉ đổi nhãn, không đổi cách chạy mô hình đã có.
-2. **`runner._execute`**: khi không có đường tới điểm ảnh, đi tới điểm gần đó nhất mà bản đồ cho là tới được; không có điểm nào thì đứng yên và báo bị chặn, thay cho đoạn thẳng xuyên vật cản. Đổi kết quả của **mọi** mô hình VLA.
-3. **Dấu va chạm**: cho hết hạn sau một thời gian, hoặc thu nhỏ khi nó bịt lối đi duy nhất. Đổi kết quả của mọi policy.
+1. **`decision_to_label`, đã làm**: nếu hướng tới điểm ảnh lệch quá 45 độ so với đoạn đầu đường của thầy thì ra nhãn quay về phía đoạn đầu đó. Chỉ đổi nhãn, không đổi cách chạy mô hình đã có. Đo lại trên val 900–999, cùng 100 văn phòng:
 
-Làm sau khi gói hai xong, từng cách một, thử trên val. Cách 2 và 3 phải tăng phiên bản và đo lại mọi bên. Nếu làm gói ba thì nên sửa cách 1 trước khi thu dữ liệu, cho cả hai nhánh như nhau.
+   | | Trước | Sau |
+   |---|---|---|
+   | Phiên bản 1 | 96/100 | 98/100 |
+   | Phiên bản 2 | 99/100 | 100/100 |
+
+   Ba lượt được sửa đúng là 914, 936, 943. Không lượt nào từ đạt thành hỏng. Còn hỏng 961 (người chắn) và 983 (dấu va chạm). Một tác dụng phụ: ở văn phòng 917 nhãn mới bảo quay khi robot sát vật cản, lồng an toàn không cho quay, nên robot đứng 40 giây rồi mới đi tiếp và vẫn tới đích (241 bước, trước là 112).
+2. **`runner._execute`, đề xuất, chưa thử**: khi không có đường tới điểm ảnh, đi tới điểm gần đó nhất mà bản đồ cho là tới được; không có điểm nào thì đứng yên và báo bị chặn, thay cho đoạn thẳng xuyên vật cản. Đổi kết quả của **mọi** mô hình VLA.
+3. **Dấu va chạm, đề xuất, chưa thử**: cho hết hạn sau một thời gian, hoặc thu nhỏ khi nó bịt lối đi duy nhất. Đổi kết quả của mọi policy.
+
+Cách 2 và 3 phải tăng phiên bản và đo lại mọi bên, nên chỉ làm khi có dịp đo lại tất cả, từng cách một, thử trên val.
+
+Từ gói sau, lượt đo VLA phải ghi quyết định từng bước: loại hành động, điểm ảnh, có tìm được đường không, lý do lồng an toàn giảm tốc. Thiếu log này thì không phân biệt được robot kẹt vì bộ điều khiển hay vì mô hình.
 
 Log từng bước: `runs/goi3_local/trace_v1`, `trace_v2`; số đếm nhãn: `runs/goi3_local/labels_v1`, `labels_v2`. Các file này chỉ có trên máy.

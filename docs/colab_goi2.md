@@ -1,6 +1,6 @@
 # Gói hai, lượt thử một seed: trạng thái và cách bắt đầu
 
-Cập nhật: trưa 24/12/2026. **Đang chạy** từ 10:03, người dùng đã đồng ý (chỉ seed 0). loraB đạt 61%, `map_full_0` 38% trên test 4000–4099 phiên bản 2.
+Cập nhật: chiều 24/12/2026. **Đã chạy xong** (seed 0, 10:03–14:31, 4,5 giờ L4 chưa kể cài đặt và chạy thử). SR trên test 4000–4099 phiên bản 2: loraB 61%, `map_full_0` 38%, `more_0` 46%, `dagger_0` 54% (chỉ tên vật 25%, đảo trái/phải 23%). Hai câu hỏi chính chưa phân định được. Bảng ở README của package, số liệu ở `results/v4/`, trọng số ở `MyDrive/g1_experiments` và `runs/goi2_colab/`. Seed 1 và 2 chưa chạy, phải hỏi riêng.
 
 ## Phạm vi
 

@@ -1,0 +1,21 @@
+{
+ "model": "Qwen/Qwen3-VL-4B-Instruct",
+ "seed": 0,
+ "init": "/content/drive/MyDrive/g1_experiments/map_full_0",
+ "data": [
+  "/content/data/full/*.jsonl"
+ ],
+ "samples": 20723,
+ "classes": {
+  "GOAL_R": 3384,
+  "GOAL_C": 8414,
+  "GOAL_L": 3586,
+  "TURN_L": 1798,
+  "STOP": 1888,
+  "TURN_R": 1653
+ },
+ "steps": 240,
+ "loss_first": 0.6686348617076874,
+ "loss_last": 0.629203787446022,
+ "peak_gb": 17.46
+}

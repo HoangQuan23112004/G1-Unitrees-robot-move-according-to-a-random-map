@@ -39,6 +39,8 @@ Dự án còn có một bộ điều hướng mô-đun dùng luật viết sẵn
 
 VLA có dùng câu chỉ dẫn, nhưng không hơn bộ mô-đun ở kiểu cũ và kém xa bộ luật biết đếm cửa ở kiểu mới.
 
+Lượt thăm dò train lại VLA trên văn phòng kiểu mới (một lần train, 100 văn phòng test khác) đạt 54%, còn VLA cũ đạt 61% trên cùng văn phòng. Chênh lệch này nằm trong sai số, nên chưa kết luận được gì về cách train.
+
 Ở bảng đầu, số liệu VLA và Habitat đo bằng mã trước v3; bảng thứ hai đo bằng mã v3. Sai số khoảng ±7–10 điểm. Phép thử tắt từng phần, bài học khi train và các giới hạn nằm trong [README của package](g1_office_vln_vla/README.md).
 
 ## Cài đặt

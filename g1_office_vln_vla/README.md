@@ -48,7 +48,21 @@ Phép thử: giữ nguyên toà nhà, điểm xuất phát và nhiễu, chỉ đ
 - **Phiên bản 1 không đòi hỏi lộ trình:** vật đích thường là vật duy nhất thuộc loại đó, nên chỉ cần tìm ra nó. Ngoài ra phần nhận hướng rẽ và phía cửa của bộ mô-đun gần như không bao giờ được kích hoạt.
 - **Phiên bản 2** (`--office-version 2`) có hai loại phòng, mỗi loại ba phòng, nên chỉ lộ trình mới phân biệt được đích. Bản này cũng sửa lỗi nêu sai phòng và đòi robot dừng trong đúng phòng.
 - **`follower`** (`vln_planner/route.py`) đếm cửa trên bản đồ robot tự dựng. Nó được phát triển trên văn phòng 950–999, rồi đo một lần trên 900–949 (90%) và một lần trên tập test.
-- loraB được train trên phiên bản 1, nên SR thấp ở phiên bản 2 có thể chỉ do lệch phân bố.
+- loraB được train trên phiên bản 1, nên SR thấp ở phiên bản 2 có thể chỉ do lệch phân bố. Lượt thăm dò dưới đây chưa trả lời được điều đó.
+
+**Lượt thăm dò: train lại từ đầu trên phiên bản 2** (24/12/2026, một seed, test 4000–4099, câu gốc, 100 văn phòng). Một seed không cho biết cách train nào tốt hơn.
+
+| Mô hình | Bước train | SR | Hết giờ |
+|---|---|---|---|
+| loraB (train trên phiên bản 1 và Habitat) | 1280 | 61% [51–70] | 1 |
+| `map_full_0`: chỉ dữ liệu thầy lái | 600 | 38% [29–48] | 34 |
+| `more_0`: như trên, train thêm trên dữ liệu cũ | 840 | 46% [37–56] | 23 |
+| `dagger_0`: như trên, train thêm có DAgger | 840 | 54% [44–63] | 9 |
+
+- `dagger_0` so với loraB: −7 điểm; so với `more_0`: +8 điểm. Cả hai đều chưa phân định được (p sau Holm 0,64).
+- `dagger_0` có dùng câu chỉ dẫn: 25% khi chỉ còn tên vật, 23% khi đảo trái/phải (p sau Holm 0,0003).
+- Lỗi chính không đổi: dừng cạnh vật đúng loại ở phòng sai, 33 lượt so với 36 của loraB.
+- Có lượt robot kẹt tại chỗ, vẫn được tính trong SR: xem [docs/loi_ket_tai_cho.md](../docs/loi_ket_tai_cho.md). Số liệu gốc ở `results/v4/test_4000-4099_*`.
 
 ```bash
 python -m g1_office_vln_vla.language_ablation --split val --policy follower --office-version 2 --n 50

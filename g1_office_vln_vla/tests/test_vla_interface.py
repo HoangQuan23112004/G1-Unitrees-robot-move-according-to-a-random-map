@@ -30,6 +30,16 @@ def test_action_grammar_and_labels():
     assert wp[0] < 2.15, "label points behind a wall"
 
 
+def test_label_turns_when_the_route_starts_outside_the_image():
+    """The route goes back and around a low table. Its later part is in view behind the table, but the robot cannot walk straight to it."""
+    around = Decision("GOAL", (-.8, 0), path=[(0, 0), (-.8, 0), (-.8, .8), (1.6, .8)])
+    depth = box_depth((0, 0, 0), [])
+    assert pg.decision_to_label(around, (0, 0, 0), depth, CAM).startswith("TURN_LEFT")
+    assert pg.decision_to_label(around, (0, 0, 0), depth, CAM, old=True).startswith("GOAL(")      # as in the first round
+    bend = Decision("GOAL", (1, .5), path=[(0, 0), (.9, .3), (2.0, 1.2), (3.0, 1.6)])              # an ordinary bend is no reason to turn
+    assert pg.decision_to_label(bend, (0, 0, 0), depth, CAM).startswith("GOAL(")
+
+
 def test_mirroring_is_an_involution():
     s = "Turn left, take the door on your RIGHT. GOAL(250,600)"
     assert pg.mirror_text(s) == "Turn right, take the door on your LEFT. GOAL(750,600)" and pg.mirror_text(pg.mirror_text(s)) == s

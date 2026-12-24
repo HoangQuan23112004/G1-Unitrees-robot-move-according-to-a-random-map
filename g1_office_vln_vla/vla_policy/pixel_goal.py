@@ -74,6 +74,13 @@ def decision_to_label(decision, pose, depth: np.ndarray, camera, max_m: float = 
             if vn <= 0.985 * camera.h:
                 break
         return f"GOAL({int(np.clip(round(float(un) / camera.w * 1000), 5, 995))},{int(np.clip(round(float(vn) / camera.h * 1000), 5, 985))})"
+    # The route may start outside the image, go around something and come back into view behind it. A pixel there means
+    # "walk straight through"; the robot then stands in front of the obstacle for good. Turn to the start of the route instead.
+    ahead = pts[min(best, int(np.searchsorted(s, 0.9)))]
+    err = wrap(np.arctan2(ahead[1] - pose[1], ahead[0] - pose[0]) - pose[2])
+    straight = wrap(np.arctan2(pts[best][1] - pose[1], pts[best][0] - pose[0]) - pose[2])
+    if not old and abs(wrap(straight - err)) > np.radians(45):
+        return _turn(err)
     return f"GOAL({int(round(u[best] / camera.w * 1000))},{int(round(v[best] / camera.h * 1000))})"
 
 

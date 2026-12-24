@@ -4,7 +4,7 @@
 
 ## Hiện tượng
 
-Khi robot làm đúng theo nhãn (`--policy vla --beta 1.1`) trên val 900–999, 5 trong 200 lượt hết giờ vì robot nhích qua lại trong vòng 0,5 m: văn phòng 914, 936, 961, 983 (phiên bản 1) và 943 (phiên bản 2). Văn phòng 935 cũng kẹt 52 giây rồi thoát được và tới đích. Chạy lại sáu lượt này, có ghi từng bước, cho kết quả y hệt.
+Khi robot làm đúng theo nhãn (`--policy vla --beta 1.1`) trên val 900–999, 5 trong 200 lượt hết giờ vì robot nhích qua lại trong vòng 0,5 m: văn phòng 914, 936, 961, 983 (phiên bản 1) và 943 (phiên bản 2). Văn phòng 935 cũng kẹt 52 giây rồi thoát được và tới đích. Theo tiêu chí ở phần số liệu bên dưới, văn phòng 926 (phiên bản 2) cũng kẹt rồi thoát được. Chạy lại sáu lượt này, có ghi từng bước, cho kết quả y hệt.
 
 Lúc xuất phát mọi giá trị rào chắn h đều dương (vật cản từ 0,73 m, người từ 1,65 m), nên robot không xuất phát quá sát vật hay người. Nó đi được một đoạn rồi mới kẹt.
 
@@ -19,6 +19,10 @@ Lúc xuất phát mọi giá trị rào chắn h đều dương (vật cản t�
 | 983 | vật cản | Sau một lần va chạm, dấu va chạm làm khe đi qua chỉ còn 0,32 m tính từ tim robot. Thân robot cần 0,30 m, và robot không lách vào được. |
 
 Năm lượt đầu có chung một điểm: khi không tìm được đường tới điểm ảnh, `runner._execute` thay bằng đoạn thẳng tới điểm đó, xuyên qua vật cản. Lồng an toàn chặn đúng, nhưng nhãn và đường thẳng không đổi, nên robot không thoát ra được. Cờ báo kẹt bật 10–18 lần mỗi lượt mà không làm nhãn thay đổi.
+
+Ba nguyên nhân này suy ra từ nhật ký từng bước của mỗi lượt, chưa kiểm bằng cách bỏ từng nguyên nhân rồi chạy lại; riêng lỗi nhãn đã được xác nhận khi sửa nhãn (xem dưới).
+
+Văn phòng 926 khác cả ba: người ở xa (từ 2,4 m), không có va chạm, và lần nào cũng tìm được đường. Robot lắc qua lại trong chỗ hẹp, cách điểm cuối của đường khoảng 0,2–0,4 m, rồi thoát ra và tới đích sau 184 bước. Chưa rõ vì sao.
 
 ## Ảnh hưởng tới số liệu đã có
 

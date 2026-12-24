@@ -77,6 +77,22 @@ Ba công tắc trong `runner.run_episode`, mặc định tắt, nên mọi số 
 | `aside` | Không quay được thì nhích ra xa vật cản rồi quay tiếp; kéo dài 4 giây thì báo cho policy là bị kẹt |
 | `back_off` | Quanh quẩn trong 0,5 m suốt 10 giây thì lùi 1,2 m theo đường vừa đi (lần sau 1,8 m, rồi 2,4 m), nhìn lại chỗ cũ và quyết định lại |
 
+### Kết quả trên val (mã ad250d1, tới 17:35 ngày 24/12)
+
+| Phép thử | SR trước → sau | Hỏng → đạt | Đạt → hỏng | Kẹt ≥ 30 giây | Lượt có va chạm |
+|---|---|---|---|---|---|
+| Làm theo nhãn, 900–999, hai phiên bản (200 lượt), cả ba cách | 198 → 199 | 1 (961) | 0 | 5 → 0 | 8 → 8 |
+| Lệnh sai: 30% các đoạn 5 giây giữ một điểm ảnh ngẫu nhiên, 900–949 (100 lượt), cả ba cách | 98 → 95 | 0 | 3 (917 phiên bản 1; 911 và 927 phiên bản 2) | 1 → 1 | 3 → 3 |
+| Chỉ `aside`, 2 văn phòng có thể kích hoạt | 2 → 2 | 0 | 0 | | |
+| Chỉ `back_off`, 8 văn phòng có thể kích hoạt | 6 → 6 | 1 (961) | 1 (926) | | |
+| Chỉ `path`, 200 lượt | đang chạy | | | | |
+
+**Phép thử lệnh sai cho thấy cách sửa có thể gây hại**, dù 3 lượt chưa đủ để kết luận (p = 0,25). Đọc kết quả thì 911 và 927 hết giờ sau khi đi lạc xa hơn; giả thuyết là `path` giúp robot tới được cả những điểm sai mà trước đây vật cản chặn lại. 917 vẫn quanh quẩn một chỗ dù đã lùi 2 lần. Phải xem hai việc này **trước** lần xác nhận. Nếu sửa mã thì khoá lại, đo lại val, rồi mới xác nhận.
+
+Chưa làm: `path` riêng; `follower`, mô-đun, chuyên gia trên val; vài văn phòng không kích hoạt để chứng minh kết quả giống hệt; lần xác nhận.
+
+Chạy tiếp (bỏ qua lượt đã xong): `bash runs/goi3_local/back_off/all.sh`. So từng cặp: `python runs/goi3_local/back_off/compare.py <không sửa> <có sửa>`.
+
 ### Quy ước cho lần xác nhận, ghi trước khi chạy
 
 Ba cách được thiết kế và chỉnh trên val 900–999, nên số trên val không phải bằng chứng độc lập. Xác nhận **một lần** trên văn phòng 40000–40099, phiên bản 1 và 2. Dải này thuộc tập train, chưa ai dùng, và nằm ngoài gói ba.

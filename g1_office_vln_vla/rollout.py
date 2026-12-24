@@ -68,7 +68,7 @@ def job(a: dict) -> list:
         path = str(Path(a["out"]) / f"{sim.scene_id}_{i}_{task}_{a['policy']}.mp4") if i < a["videos"] else None
         m = run_episode(sim, ep, policy, vla, a["steps"], a["perturb"], path, a["record"], i + a["ep_offset"], a["beta"],
                         not a["no_cage"], a["seed"], use_map=not a["no_map"], loop_guard=not a["no_loop_guard"], map_parts=a["map_parts"],
-                        barrier=a["barrier"], old_labels=a["old_labels"])
+                        barrier=a["barrier"], old_labels=a["old_labels"], fixes=a["fixes"])
         items = getattr(sim.layout, "items", None) or getattr(sim, "items", [])
         rows.append(dict(m, wording=a["wording"], same_kind=sum(i.label == ep.goal_label for i in items)))     # 1: the goal is the only object of its kind
     sim.close()
@@ -159,6 +159,7 @@ def parser() -> argparse.ArgumentParser:
                     help="draw only these parts of the map image; use the same choice for recording and for driving")
     ap.add_argument("--wording", choices=["full", "label_only", "lr_swapped"], default="full", help="change the instruction, see language_ablation.py")
     ap.add_argument("--old-labels", action="store_true", help="record the faulty labels of the first training round (experiment only)")
+    ap.add_argument("--fixes", nargs="*", choices=["path", "aside", "back_off"], default=[], help="against robots that hover in one place, see runner.run_episode")
     ap.add_argument("--no-loop-guard", action="store_true", help="let the policy turn back and forth as long as it likes")
     ap.add_argument("--videos", type=int, default=0, help="overview videos of the first N episodes of the first scene")
     ap.add_argument("--workers", type=int, default=max(1, min(8, os.cpu_count() or 1)), help="with --policy vla use about 16: more simulators fill the GPU batch")

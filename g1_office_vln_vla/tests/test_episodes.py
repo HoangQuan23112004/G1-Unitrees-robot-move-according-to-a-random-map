@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from g1_office_vln_vla import rollout
 from g1_office_vln_vla.perception.scan_mapper import ScanMapper
 from g1_office_vln_vla.runner import run_episode
 from g1_office_vln_vla.sim.base import VLNEpisode
@@ -80,6 +81,14 @@ def test_decision_log_changes_nothing(tmp_path):
     samples = [json.loads(line) for line in Path(runs[0]["jsonl"]).read_text(encoding="utf-8").splitlines()]
     turns = [s for s in samples if s["messages"][-1]["content"][0]["text"].startswith("TURN")]
     assert all(isinstance(s["meta"]["turn_blocked"], bool) for s in turns)
+
+
+def test_robot_gets_out_of_places_where_it_hovered(tmp_path):
+    """Val offices where following the labels used to end with 40 s in one place (docs/loi_ket_tai_cho.md)."""
+    for seed, version, before in ((961, 1, 300), (926, 2, 184)):
+        m = rollout.job(rollout.defaults(scene=seed, seed=seed - 900, tasks=["route"], videos=0, office_version=version, split="val", policy="vla", beta=1.1,
+                                         record=str(tmp_path), out=str(tmp_path), fixes=["path", "aside", "back_off"]))[0]
+        assert m["sr"] == 1.0 and m["steps"] < before / 2, m
 
 
 def test_loop_guard_breaks_endless_turning(office, tmp_path):

@@ -40,6 +40,7 @@ class CageConfig:
     # Ablations: "hard" certifies every command; "soft" keeps the barrier only as a cost of MPPI; "none" removes it, so
     # that MPPI just follows the planned path. "soft" and "none" give no guarantee.
     barrier: str = "hard"
+    step_aside: bool = False             # a turn that would touch something: first move away from it, instead of standing still
 
 
 @dataclass
@@ -134,6 +135,10 @@ class SafetyCage:
             if safe or cfg.barrier != "hard":
                 self._still_s = 0.0
                 return (0.0, 0.0, w), CageReport("OK", "turn", clear, human, safe, False, [])
+            if cfg.step_aside:                                          # here the policy is also told when this goes on for stuck_s
+                cmd = self._step_aside(mapper, x0, people, np.sign(err))
+                level, reason = ("STOP", "turn blocked") if cmd is None else ("BACKUP", "step aside")
+                return cmd or (0.0, 0.0, 0.0), self._report(level, reason, clear, human, cmd is not None, 0.0, dt, [], pose)
             return (0.0, 0.0, 0.0), self._report("STOP", "turn blocked", clear, human, False, 0.0, dt, [])
 
         goal = np.asarray(waypoint, float)
@@ -175,18 +180,33 @@ class SafetyCage:
             reason = "human nearby" if level == "SLOWED" and human < 1.5 else "tight space" if level == "SLOWED" else "clear"
         else:                                                           # backup: certified one-step escape or stand still
             self.backups += 1
-            vx, vy, wz = np.meshgrid([-.2, 0, .15], [-.2, 0, .2], [-.6, 0, .6], indexing="ij")
-            cand = np.stack([vx, vy, wz], -1).reshape(-1, 1, 3)
-            hb = self._barriers(mapper, self._rollout(x0, cand), people)
-            good = self._certified(hb)
-            score = np.where(good, hb[:, 1].min(-1), -np.inf)
-            k = int(np.argmax(score))
-            cmd = cand[k, 0] if good.any() else np.zeros(3)
+            cand, good, room = self._small_steps(mapper, x0, people)
             certified = bool(good.any())
+            cmd = cand[int(np.argmax(np.where(good, room.min(-1), -np.inf)))] if certified else np.zeros(3)
             level, reason, path = ("BACKUP", "no certified rollout", []) if certified else ("STOP", "boxed in", [])
         self._mean = np.vstack([mean[1:], mean[-1:]]) * 0.9
         cmd = tuple(float(v) for v in cmd)
         return cmd, self._report(level, reason, clear, human, certified, abs(cmd[0]) + abs(cmd[1]), dt, path, pose)
+
+    def _small_steps(self, mapper, x0: np.ndarray, people: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """(slow commands in all directions, whether each is certified, the barriers after it)."""
+        vx, vy, wz = np.meshgrid([-.2, 0, .15], [-.2, 0, .2], [-.6, 0, .6], indexing="ij")
+        cand = np.stack([vx, vy, wz], -1).reshape(-1, 1, 3)
+        h = self._barriers(mapper, self._rollout(x0, cand), people)
+        return cand[:, 0], self._certified(h), h[:, 1]
+
+    def _step_aside(self, mapper, x0: np.ndarray, people: np.ndarray, side: float) -> Optional[Tuple[float, float, float]]:
+        """The certified small step that makes most room for a turn to `side` (1 left, -1 right), or None if none makes room.
+
+        It never turns the other way, and of equally good steps it takes the shortest."""
+        cand, good, h = self._small_steps(mapper, x0, people)
+        room = h[:, :len(FOOTPRINT)].min(-1)
+        still = np.abs(cand).sum(-1) == 0
+        good &= (cand[:, 2] * side >= 0) & (room > room[still][0] + 0.005)
+        if not good.any():
+            return None
+        k = int(np.argmax(np.where(good, np.round(room, 3) - 1e-4 * np.hypot(cand[:, 0], cand[:, 1]), -np.inf)))
+        return tuple(float(v) for v in cand[k])
 
     @staticmethod
     def _reference(x0: np.ndarray, goal: np.ndarray, path) -> Tuple[np.ndarray, np.ndarray]:

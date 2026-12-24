@@ -15,6 +15,7 @@ import numpy as np
 from g1_office_vln_vla.perception.object_memory import ObjectMemory
 from g1_office_vln_vla.perception.scan_mapper import PinholeCamera, ScanMapper
 from g1_office_vln_vla.safety.cage import CageConfig, SafetyCage
+from g1_office_vln_vla.safety.recovery import BackOff
 from g1_office_vln_vla.sim.base import VLNEpisode, path_length, resample, wrap
 from g1_office_vln_vla.visualization.render import AMBER, CYAN, GREEN, INK, MAP_PARTS, RED, Dashboard, render_bev, save_mp4
 from g1_office_vln_vla.vla_policy.pixel_goal import PixelGoalRecorder, decision_to_label, parse_action, pixel_to_waypoint
@@ -39,6 +40,9 @@ def ndtw(path, reference, threshold: float = 3.0) -> float:
     return float(np.exp(-D[-1, -1] / (len(b) * threshold)))
 
 
+FIXES = ("path", "aside", "back_off")
+
+
 def goal_distance(ep: VLNEpisode, xy) -> float:
     q = np.asarray(ep.goal_points)
     return float(np.hypot(q[:, 0] - xy[0], q[:, 1] - xy[1]).min()) if len(q) else np.inf
@@ -47,7 +51,8 @@ def goal_distance(ep: VLNEpisode, xy) -> float:
 def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Policy] = None, max_steps: int = 400, perturb: float = 0.0, video: Optional[str] = None,
                 record_dir: Optional[str] = None, ep_index: int = 0, beta: float = 0.0, use_cage: bool = True, seed: int = 0,
                 success_m: float = 1.0, frame_every: int = 1, use_map: bool = True, loop_guard: bool = True,
-                map_parts: Sequence[str] = MAP_PARTS, barrier: str = "hard", old_labels: bool = False, log_decisions: bool = True) -> Dict:
+                map_parts: Sequence[str] = MAP_PARTS, barrier: str = "hard", old_labels: bool = False, log_decisions: bool = True,
+                fixes: Sequence[str] = ()) -> Dict:
     """policy: "modular" (zero-shot, v3), "follower" (the same, but it really follows the route in the text),
     "expert" (privileged teacher) or "vla".
 
@@ -58,12 +63,16 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
     barrier: "hard", "soft" or "none", see CageConfig. use_cage=False replaces the whole controller.
     log_decisions: with policy="vla" the result lists every decision: its step, the action, "path": False if the map had no path
     to the pixel (the robot then heads straight for it), and "held": how many steps the cage slowed or stopped it, by reason.
+    fixes: any of FIXES, against robots that hover in one place (docs/loi_ket_tai_cho.md). None of them in the published numbers.
+      path      no long way round to a pixel right in front, no straight line through obstacles when the map has no path (VLA only)
+      aside     move away from an obstacle that blocks a turn, instead of standing still
+      back_off  after 10 s in one place walk back and decide again (safety/recovery.py)
     """
     rng = np.random.default_rng([seed, ep_index])
     sim.need_rgb = bool(video or record_dir or policy == "vla")
     obs = sim.reset(ep)
     cam = PinholeCamera(obs.depth.shape, sim.hfov_deg, sim.camera_height, sim.camera_pitch, 0.08)
-    mapper, memory, cage = ScanMapper(cam), ObjectMemory(), SafetyCage(CageConfig(barrier=barrier), seed=seed)
+    mapper, memory, cage = ScanMapper(cam), ObjectMemory(), SafetyCage(CageConfig(barrier=barrier, step_aside="aside" in fixes), seed=seed)
     nav = ModularNavigator(mapper, memory, ep.instruction, ep.task, scan=policy != "vla" and not record_dir, follow_route=policy == "follower")
     expert = RouteExpert(sim.layout, ep.goal_points, box=ep.goal_box) if ep.task == "route" else None
     if record_dir or policy == "vla":
@@ -82,14 +91,21 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
     min_clear, oracle, stopped, status = 9.0, goal_distance(ep, obs.pose) if ep.in_goal_room(*obs.pose[:2]) else np.inf, False, ""
     turn_steps, turns, forced, decisions = 0, [], 0, []
     every = 3 if policy == "vla" else 2
+    no_way = False                                                            # looks at a pixel that the map has no way to
+    recovery, backing = BackOff(DT) if "back_off" in fixes else None, False
     step = 0
     for step in range(max_steps):
         pose = obs.pose
         mapper.update(obs.depth, pose, obs.detections, step * DT)
         memory.update(obs.detections, obs.depth, cam, pose)
+        retreat = recovery.update(pose) if recovery else None
+        blocked |= backing and retreat is None                                # back again: the policy decides at once and is told
+        backing = retreat is not None
         turning = decision.kind == "TURN" and decision.yaw is not None and abs(wrap(decision.yaw - pose[2])) > 0.10 and turn_steps < 9
         due = step % every == 0 and not ((policy == "vla" or decision.status == "PERTURB") and turning)
-        if step == 0 or due or blocked:
+        if backing:
+            decision, pixel, blocked, turn_steps = retreat, None, False, 0
+        elif step == 0 or due or blocked:
             turn_steps = 0
             teacher = expert.decide(pose, mapper) if expert and (policy == "expert" or record_dir) else None
             if teacher is None and (policy != "vla" or record_dir):
@@ -99,7 +115,7 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
             label = decision_to_label(teacher, pose, obs.depth, cam, old=old_labels) if record_dir else None
             if policy == "vla" or record_dir:
                 flipped = policy_map(pose, True) if record_dir else None
-                msgs = rec.prompt(step, obs.rgb, policy_map(pose), ep.instruction, path_length(trail), action, blocked, flipped)
+                msgs = rec.prompt(step, obs.rgb, policy_map(pose), ep.instruction, path_length(trail), action, blocked or no_way, flipped)
                 if record_dir and teacher.status != "WAIT_FOR_PERSON":
                     meta = dict(scene=sim.scene_id, task=ep.task, step=step, policy=policy)
                     if label.startswith("TURN"):                          # not shown to the model: is this label possible here?
@@ -115,10 +131,13 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
                         invalid += 1
                         parsed = ("TURN", 30.0)
                     turns = turns + [parsed[1]] if parsed[0] == "TURN" else []     # turns since the last step forward
-                    decision, pixel = _execute(parsed, pose, obs.depth, cam, mapper)
+                    decision, pixel = _execute(parsed, pose, obs.depth, cam, mapper, "path" in fixes)
+                    no_way = decision.status == "VLA_NO_PATH" and abs(wrap(decision.yaw - pose[2])) < 0.1
                     action = text.strip()[:24] if parse_action(text) else "invalid"
                     if log_decisions:
                         decisions.append(dict(step=step, action=action))
+                        if decision.status == "VLA_NO_PATH":
+                            decisions[-1]["path"] = False
                         if decision.kind == "GOAL":
                             decisions[-1]["path"] = decision.path != [tuple(pose[:2]), decision.waypoint]
                 else:
@@ -137,8 +156,8 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
         elif use_cage:
             u, rep = cage.command(mapper, pose, decision.waypoint if decision.kind == "GOAL" else None, decision.yaw, DT, decision.path)
             levels[rep.level] += 1
-            blocked = rep.stuck
-            if decisions and (rep.level != "OK" or rep.stuck):
+            blocked = rep.stuck and not backing
+            if decisions and not backing and (rep.level != "OK" or rep.stuck):
                 held = decisions[-1].setdefault("held", {})
                 for why in [rep.reason] * (rep.level != "OK") + ["stuck"] * rep.stuck:
                     held[why] = held.get(why, 0) + 1
@@ -178,6 +197,8 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
              end_pose=[round(float(v), 2) for v in obs.pose], trail=[[round(float(v), 2) for v in p] for p in trail[::4]])      # one point per second
     if decisions:
         m["decisions"] = decisions
+    if recovery:
+        m["back_offs"] = recovery.times
     if ep.goal_points:
         ok = stopped and ne <= success_m and ep.in_goal_room(*obs.pose[:2])
         m.update(goal=ep.goal_label, ne_m=round(ne, 2), sr=float(ok), sr3=float(stopped and ne <= 3.0), osr=float(oracle <= success_m),
@@ -190,7 +211,7 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
     return m
 
 
-def _execute(parsed, pose, depth, cam, mapper):
+def _execute(parsed, pose, depth, cam, mapper, short_way: bool = False):
     """Policy action -> controller goal. The straight line to a pixel goal is replaced by a path on the online map."""
     if parsed[0] == "STOP":
         return Decision("STOP", status="VLA_STOP"), None
@@ -199,6 +220,11 @@ def _execute(parsed, pose, depth, cam, mapper):
     px = int(parsed[1] / 1000 * cam.w), int(parsed[2] / 1000 * cam.h)
     wp = pixel_to_waypoint(parsed[1], parsed[2], pose, depth, cam)
     planner = MapPlanner(mapper)
+    if short_way:
+        path = _short_way(planner, pose, wp)
+        if not path:                                    # nothing on the map is nearer to the pixel than the robot: look at it
+            return Decision("TURN", yaw=float(np.arctan2(wp[1] - pose[1], wp[0] - pose[0])), status="VLA_NO_PATH"), px
+        return Decision("GOAL", lookahead(mapper, pose, path) if len(path) > 2 else path[-1], path=path, status="VLA_GOAL"), px
     path = []
     for clear_m in (0.36, 0.31, 0.27):                  # map noise can close a narrow door for a moment; the cage still checks the body
         g = planner.graph(pose, clear_m)
@@ -207,6 +233,26 @@ def _execute(parsed, pose, depth, cam, mapper):
             break
     near = lookahead(mapper, pose, path) if len(path) > 2 else wp
     return Decision("GOAL", near, path=path or [tuple(pose[:2]), wp], status="VLA_GOAL"), px
+
+
+def _short_way(planner, pose, wp) -> list:
+    """Path to the pixel, or to the nearest place that can be reached if that is nearer than the robot.
+
+    A wide path is preferred, unless it is a long way round: the place next to a pixel 0.3 m ahead can lie on the other side of
+    a table, and the robot then turned back and forth between the two ways."""
+    for radius in (16, 100):                            # 0.8 m around the pixel, then anywhere
+        ways = []
+        for clear_m in (0.36, 0.31, 0.27):
+            g = planner.graph(pose, clear_m)
+            path = planner.path(g, wp, radius) if g is not None else []
+            if len(path) > 2 and (radius == 16 or np.hypot(path[-1][0] - wp[0], path[-1][1] - wp[1]) < np.hypot(pose[0] - wp[0], pose[1] - wp[1]) - 0.3):
+                ways.append(path)
+        if ways:
+            limit = 1.5 * min(path_length(p) for p in ways) + 0.5
+            return next(p for p in ways if path_length(p) <= limit)
+        if radius == 16 and np.hypot(pose[0] - wp[0], pose[1] - wp[1]) < 1.0 and planner.mapper.line_of_sight(tuple(pose[:2]), wp):
+            return [tuple(pose[:2]), wp]                # a last small step
+    return []
 
 
 def _pixel_of(decision, pose, cam):

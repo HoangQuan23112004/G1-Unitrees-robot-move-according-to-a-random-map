@@ -82,7 +82,7 @@ Ba seed trong cùng một phiên: **9,3–14,9 giờ**. Dùng 100 văn phòng te
 - Người dùng không cần câu trả lời "dữ liệu phiên bản 2 có giúp không", hoặc muốn dành GPU cho việc khác.
 - `dagger_0` hơn loraB rõ (p chưa sửa dưới 0,05). Khi đó nên chạy seed 1 và 2 của gói hai trước, vì quy trình train từ đầu trên phiên bản 2 đã đáng theo.
 - Mục tiêu là vượt `follower` (92%). loraB mới đạt 61%, và không có gì cho thấy 240 bước bù được 31 điểm. Mục tiêu đó cần một kế hoạch khác, nhiều dữ liệu và nhiều bước hơn.
-- Trần của nhãn không đạt. Trước khi thuê GPU, cho robot làm đúng theo nhãn trên val ở cả hai phiên bản (`--beta 1.1`, chạy tại máy): SR dưới 95% thì sửa nhãn trước.
+- Trần của nhãn không đạt. Trước khi thuê GPU, cho robot làm đúng theo nhãn trên val ở cả hai phiên bản (`--beta 1.1`, chạy tại máy): SR dưới 95% thì sửa nhãn trước. Đã đo ngày 24/12/2026, 100 văn phòng val mỗi loại: phiên bản 1 đạt 96% [90–98], phiên bản 2 đạt 99% [95–100], nên điều kiện này qua. Cả 5 lượt hỏng đều là robot kẹt tại chỗ (từ giây 0–12 trên 75, không đi xa quá 0,5 m nữa) trong khi lồng an toàn liên tục giảm tốc; chưa tìm nguyên nhân.
 - Lượt chạy thử cho thấy seed 0 vượt 6,5 giờ: dừng và hỏi lại người dùng.
 
 Dùng kết quả gói hai để quyết định có làm gói ba hay không thì không phải chỉnh theo test: công thức train đã chốt ở trên, và lần đo cuối dùng văn phòng mới.

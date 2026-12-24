@@ -43,7 +43,9 @@ Số bước, tốc độ học và việc có DAgger lấy nguyên từ vòng l
 
 Đề xuất 200 văn phòng thay vì 100: nếu khoảng 30% văn phòng cho kết quả khác nhau giữa hai nhánh, 100 văn phòng chỉ phát hiện chắc (công suất 80%) chênh lệch từ khoảng 15 điểm, 200 văn phòng từ khoảng 11 điểm.
 
-So theo cặp, sửa Holm cho ba phép so:
+3. **Kiểm tra quên, chỉ khi định thay loraB**: nhánh có SR cao hơn ở mục 2 và loraB, mỗi mô hình 100 lượt trên văn phòng phiên bản 1 chưa dùng (test 5200–5299), câu gốc, so theo cặp. Chưa đo xong phần này thì không nói "thay loraB".
+
+So theo cặp, sửa Holm cho ba phép so ở mục 2:
 
 - **Chính: nhánh 1 − nhánh 2.** Dữ liệu phiên bản 2 có giúp hơn dữ liệu phiên bản 1 không.
 - Phụ: nhánh 1 − loraB, tức lợi ích thật khi thay mô hình.
@@ -67,10 +69,15 @@ Tốc độ đo hôm nay: train 0,111 phút mỗi bước (map_full_0 và more_0
 | Test loraB, 200 lượt | 26 | 0 |
 | Test hai nhánh, 2 × 200 lượt | 52–111 | 52–111 |
 | **Tổng** | **3,9–5,7 giờ** | **2,7–4,6 giờ** |
+| Kiểm tra quên ở phiên bản 1, 2 × 100 lượt (nếu cần) | thêm 26–41 phút | thêm 13–28 phút |
 
 Ba seed trong cùng một phiên: **9,3–14,9 giờ**. Dùng 100 văn phòng test: seed 0 còn 3,2–4,6 giờ, ba seed 7,8–11,9 giờ. Mỗi phiên Colab mở lại tốn thêm khoảng 40 phút cài đặt và thu lại ảnh thầy lái, cộng phần DAgger nếu mô hình của seed đó chưa train xong.
 
-## Khi nào không làm
+## Khi nào làm, khi nào không
+
+**Ưu tiên gói ba** khi `dagger_0` không hơn loraB rõ (p chưa sửa từ 0,05 trở lên) và mục đích là cải thiện mô hình. `dagger_0` thua rõ cũng vậy, vì thua có thể do ít bước train hơn. Dù chọn hướng nào, số gói hai đã vào bài báo thì vẫn phải chạy đủ seed 1 và 2 của gói hai.
+
+**Không làm, hoặc chưa làm**, khi:
 
 - Người dùng không cần câu trả lời "dữ liệu phiên bản 2 có giúp không", hoặc muốn dành GPU cho việc khác.
 - `dagger_0` hơn loraB rõ (p chưa sửa dưới 0,05). Khi đó nên chạy seed 1 và 2 của gói hai trước, vì quy trình train từ đầu trên phiên bản 2 đã đáng theo.
@@ -85,7 +92,7 @@ Dùng kết quả gói hai để quyết định có làm gói ba hay không th�
 - Phiên bản 1 và 2 khác nhau nhiều điểm: phiên bản 2 có nhiều vật cùng loại, và khoảng 15% câu phiên bản 1 nêu sai phòng. Hiệu hai nhánh cho biết cả gói dữ liệu có giúp không, không cho biết nhờ điểm nào.
 - Mọi seed đều bắt đầu từ cùng loraB. Ba seed chỉ thay văn phòng DAgger, thứ tự mẫu và phép lật ảnh, nên kết luận chỉ đúng khi train tiếp từ loraB.
 - Hai nhánh không hiệu nghĩa là không thấy khác biệt ở mức 240 bước, không phải là dữ liệu phiên bản 2 vô ích.
-- Trước khi thay loraB bằng nhánh nào, phải đo lại ở Habitat và ở văn phòng phiên bản 1, vì mô hình có thể quên. Chưa tính vào giờ ở trên.
+- Trước khi thay loraB bằng nhánh nào, phải đo lại cả ở Habitat, vì hai nhánh không học thêm Habitat và có thể quên. Phần Habitat chưa tính vào giờ ở trên.
 
 ## Mã phải viết nếu được duyệt
 

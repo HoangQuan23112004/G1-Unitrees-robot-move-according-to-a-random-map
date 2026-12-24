@@ -82,7 +82,7 @@ Trên Windows có thể bấm đúp `run_demo.bat` để mở demo. Demo này kh
 
 ## Train và chạy VLA
 
-Mở [`colab_g1_vln_v2.ipynb`](g1_office_vln_vla/colab_g1_vln_v2.ipynb) trên Google Colab với GPU L4. Notebook chưa được chạy trọn từ đầu tới cuối. Hai notebook khác: `colab_g1_language_eval.ipynb` đo xem VLA có dùng câu chỉ dẫn không (đã chạy, kết quả ở bảng trên), `colab_g1_experiments.ipynb` train lại từng phần với nhiều seed.
+Mở [`colab_g1_vln_v2.ipynb`](g1_office_vln_vla/colab_g1_vln_v2.ipynb) trên Google Colab với GPU L4. Notebook chưa được chạy trọn từ đầu tới cuối. Ba notebook khác: `colab_g1_language_eval.ipynb` đo xem VLA có dùng câu chỉ dẫn không (đã chạy, kết quả ở bảng trên), `colab_g1_experiments.ipynb` train lại từng phần (đã chạy một seed của một nhóm), `colab_g1_from_loraB.ipynb` train tiếp từ VLA hiện có trên văn phòng kiểu mới và kiểu cũ (chưa chạy).
 
 Trọng số LoRA đã train không có trong repo vì vượt giới hạn 100 MB mỗi file của GitHub.
 

@@ -47,7 +47,7 @@ def goal_distance(ep: VLNEpisode, xy) -> float:
 def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Policy] = None, max_steps: int = 400, perturb: float = 0.0, video: Optional[str] = None,
                 record_dir: Optional[str] = None, ep_index: int = 0, beta: float = 0.0, use_cage: bool = True, seed: int = 0,
                 success_m: float = 1.0, frame_every: int = 1, use_map: bool = True, loop_guard: bool = True,
-                map_parts: Sequence[str] = MAP_PARTS, barrier: str = "hard", old_labels: bool = False) -> Dict:
+                map_parts: Sequence[str] = MAP_PARTS, barrier: str = "hard", old_labels: bool = False, log_decisions: bool = True) -> Dict:
     """policy: "modular" (zero-shot, v3), "follower" (the same, but it really follows the route in the text),
     "expert" (privileged teacher) or "vla".
 
@@ -56,6 +56,8 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
     perturb: chance per decision of a random turn while the teacher drives, so that recovery states are in the data too.
     map_parts, use_map: what the policy and the recorded samples see of the map; a LoRA must be trained on the same choice.
     barrier: "hard", "soft" or "none", see CageConfig. use_cage=False replaces the whole controller.
+    log_decisions: with policy="vla" the result lists every decision: its step, the action, "path": False if the map had no path
+    to the pixel (the robot then heads straight for it), and "held": how many steps the cage slowed or stopped it, by reason.
     """
     rng = np.random.default_rng([seed, ep_index])
     sim.need_rgb = bool(video or record_dir or policy == "vla")
@@ -78,7 +80,7 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
     min_human = sim.human_distance()
     levels = {"OK": 0, "SLOWED": 0, "BACKUP": 0, "STOP": 0}
     min_clear, oracle, stopped, status = 9.0, goal_distance(ep, obs.pose) if ep.in_goal_room(*obs.pose[:2]) else np.inf, False, ""
-    turn_steps, turns, forced = 0, [], 0
+    turn_steps, turns, forced, decisions = 0, [], 0, []
     every = 3 if policy == "vla" else 2
     step = 0
     for step in range(max_steps):
@@ -99,7 +101,10 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
                 flipped = policy_map(pose, True) if record_dir else None
                 msgs = rec.prompt(step, obs.rgb, policy_map(pose), ep.instruction, path_length(trail), action, blocked, flipped)
                 if record_dir and teacher.status != "WAIT_FOR_PERSON":
-                    rec.add(msgs, label, dict(scene=sim.scene_id, task=ep.task, step=step, policy=policy))
+                    meta = dict(scene=sim.scene_id, task=ep.task, step=step, policy=policy)
+                    if label.startswith("TURN"):                          # not shown to the model: is this label possible here?
+                        meta["turn_blocked"] = not cage.turn_rate(mapper, pose, np.radians(parse_action(label)[1]), DT)[1]
+                    rec.add(msgs, label, meta)
                 if policy == "vla":
                     use_label = record_dir and rng.random() < beta
                     looping = loop_guard and (min(turns, default=0) < 0 < max(turns, default=0) or abs(sum(turns)) >= 360)
@@ -112,6 +117,10 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
                     turns = turns + [parsed[1]] if parsed[0] == "TURN" else []     # turns since the last step forward
                     decision, pixel = _execute(parsed, pose, obs.depth, cam, mapper)
                     action = text.strip()[:24] if parse_action(text) else "invalid"
+                    if log_decisions:
+                        decisions.append(dict(step=step, action=action))
+                        if decision.kind == "GOAL":
+                            decisions[-1]["path"] = decision.path != [tuple(pose[:2]), decision.waypoint]
                 else:
                     action = label
                     if perturb and decision.kind == "GOAL" and rng.random() < perturb:
@@ -129,6 +138,10 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
             u, rep = cage.command(mapper, pose, decision.waypoint if decision.kind == "GOAL" else None, decision.yaw, DT, decision.path)
             levels[rep.level] += 1
             blocked = rep.stuck
+            if decisions and (rep.level != "OK" or rep.stuck):
+                held = decisions[-1].setdefault("held", {})
+                for why in [rep.reason] * (rep.level != "OK") + ["stuck"] * rep.stuck:
+                    held[why] = held.get(why, 0) + 1
             turn_steps = 99 if rep.level == "STOP" else turn_steps + 1       # a turn that is not possible must not block new decisions
         else:
             u = _uncaged(pose, decision)
@@ -163,6 +176,8 @@ def run_episode(sim, ep: VLNEpisode, policy: str = "modular", vla: Optional[Poli
              min_human_m=round(float(min_human), 3), min_clearance_m=round(float(min_clear), 3),
              coverage=round(coverage(sim, mapper), 4), cage=levels, invalid_actions=invalid, loop_breaks=forced, reobservations=nav.reobservations,
              end_pose=[round(float(v), 2) for v in obs.pose], trail=[[round(float(v), 2) for v in p] for p in trail[::4]])      # one point per second
+    if decisions:
+        m["decisions"] = decisions
     if ep.goal_points:
         ok = stopped and ne <= success_m and ep.in_goal_room(*obs.pose[:2])
         m.update(goal=ep.goal_label, ne_m=round(ne, 2), sr=float(ok), sr3=float(stopped and ne <= 3.0), osr=float(oracle <= success_m),

@@ -139,7 +139,7 @@ python -m g1_office_vln_vla.vla_policy.serve --no-4bit --adapter g1_office_vln_v
 python -m g1_office_vln_vla.rollout --split test --policy vla --workers 12 --per-scene 1 --episodes 45 --out runs/eval
 ```
 
-Thí nghiệm train lại từng phần, nhiều seed: `colab_g1_experiments.ipynb` (đã soạn, chưa chạy; xem thời gian bằng `python -m g1_office_vln_vla.vla_policy.experiments --list`).
+Thí nghiệm train lại từng phần, nhiều seed: `colab_g1_experiments.ipynb` (đã chạy nhóm `dagger`, seed 0; xem thời gian bằng `python -m g1_office_vln_vla.vla_policy.experiments --list`). Train tiếp từ loraB trên phiên bản 2 và phiên bản 1: `colab_g1_from_loraB.ipynb` (đã soạn, chưa chạy), kế hoạch ở [docs/colab_goi3.md](../docs/colab_goi3.md).
 
 Train từ đầu: mở `colab_g1_vln_v2.ipynb` trên Colab với GPU L4. Notebook này theo quy trình đã chạy ngày 23/12, nhưng bản thân nó chưa được chạy trọn từ đầu tới cuối.
 

@@ -64,6 +64,24 @@ def test_invalid_answers_are_counted_and_stop_is_obeyed(office, tmp_path):
     assert m["stopped"] and m["invalid_actions"] == 1 and m["samples"] >= 4
 
 
+def test_decision_log_changes_nothing(tmp_path):
+    """Same office and seed with and without the log. The policy points at a wall, so the map has no path and the cage holds the robot."""
+    runs = []
+    for log in (True, False):
+        sim = MujocoOfficeSim(905, 1, render_overview=False)
+        ep = make_episode(sim.layout, "route", np.random.default_rng([5, 0]))
+        acts = iter(["GOAL(500,700)", "TURN_LEFT(60)", "GOAL(480,520)"] * 40)
+        runs.append(run_episode(sim, ep, "vla", lambda messages, prefix="": next(acts), 90, record_dir=tmp_path / str(log), log_decisions=log))
+        sim.close()
+    decisions = runs[0].pop("decisions")
+    assert "decisions" not in runs[1] and {k: v for k, v in runs[0].items() if k != "jsonl"} == {k: v for k, v in runs[1].items() if k != "jsonl"}
+    assert decisions[0]["step"] == 0 and {d["action"][:4] for d in decisions} == {"GOAL", "TURN"}
+    assert all(("path" in d) == d["action"].startswith("GOAL") for d in decisions)
+    samples = [json.loads(line) for line in Path(runs[0]["jsonl"]).read_text(encoding="utf-8").splitlines()]
+    turns = [s for s in samples if s["messages"][-1]["content"][0]["text"].startswith("TURN")]
+    assert all(isinstance(s["meta"]["turn_blocked"], bool) for s in turns)
+
+
 def test_loop_guard_breaks_endless_turning(office, tmp_path):
     m = run_episode(*office, "vla", pingpong(), 60, record_dir=tmp_path, ep_index=2)
     assert m["loop_breaks"] > 0 and m["path_m"] > 0.3, m

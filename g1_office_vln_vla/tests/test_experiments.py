@@ -15,6 +15,7 @@ import pytest
 from g1_office_vln_vla import rollout
 from g1_office_vln_vla.vla_policy import experiments as ex
 from g1_office_vln_vla.vla_policy.pixel_goal import decision_to_label
+from g1_office_vln_vla.vla_policy.samples import read_matched
 from g1_office_vln_vla.vln_planner.modular import Decision
 
 STAGES = ex.plan(ex.GROUPS, [0, 1, 2], "/runs", baseline="/content/lora")
@@ -140,6 +141,148 @@ def test_old_labels_turn_when_the_goal_is_below_the_image(ahead, old, new):
     from g1_office_vln_vla.tests.helpers import CAM, box_depth
     d, depth = Decision("GOAL", (ahead, 0.0), path=[(0, 0), (ahead, 0.0)]), box_depth((0, 0, 0), [])
     assert decision_to_label(d, (0, 0, 0), depth, CAM, old=True).startswith(old) and decision_to_label(d, (0, 0, 0), depth, CAM).startswith(new)
+
+# ---- continuing loraB on version 2 or on version 1 offices ---------------------------------------------------------------------------
+CONT = ex.plan_continue([0, 1, 2], "/runs", "/content/lora")
+CB = {s.name: s for s in CONT}
+
+
+def test_continue_reads_only_what_was_made_before():
+    seen = set()
+    for s in CONT:
+        assert set(s.needs) <= seen and s.name not in seen, s.name
+        assert s.adapter in (None, "/content/lora", *s.needs)
+        assert not s.name.endswith("_full") or s.name == "eval_loraB_full" or any(n.startswith("check_") for n in s.needs), "test before the check on val"
+        seen.add(s.name)
+
+
+def test_the_two_branches_differ_only_in_the_office_version():
+    for s in (0, 1, 2):
+        for name in ("data_v{}", f"data_v{{}}_dagger{s}"):
+            two = [[vars(options(c)) for c in CB[name.format(v)].commands] for v in (2, 1)]
+            for a, b in zip(*two):
+                differ = {k for k in a if a[k] != b[k]}
+                assert differ == {"office_version", "record", "out"} and (a["office_version"], b["office_version"]) == (2, 1)
+            assert CB[name.format(1)].adapter == CB[name.format(2)].adapter
+        new, old = (CB[f"from_v{v}_{s}"].commands[0] for v in (2, 1))
+        swap = lambda c: re.sub(r"v([12])(?=[/_])", lambda m: f"v{3 - int(m[1])}", c)
+        assert swap(new) == old != new and f"--seed {s} " in new and "--max-steps 240 " in new and "--lr 5e-5" in new and "--init /content/lora " in new
+        data, match = (re.findall(r"'([^']+)'", part) for part in new.split("--data ")[1].split("--match "))
+        assert match == [swap(d) for d in data] and len(data) == 2
+
+
+def _offices(stages):
+    out = {}
+    for s in stages:
+        for a in (options(c) for c in s.commands if ".rollout" in c):
+            out.setdefault(a.split, set()).update(rollout.office_seeds(a.split, a.seed_offset, -(-a.episodes // a.per_scene)))
+    return out
+
+
+def test_continue_uses_offices_that_nobody_has_used():
+    """Used before: training 10000-10099, 10200-10379 and 16000-16049 (loraB), 10000-10079, 11000-11079 and 16000-18066 (package two);
+    test 1000-1044, 2000-2099, 3000-3099 and 4000-4099."""
+    new, old = _offices(CONT), _offices(STAGES)
+    assert new["train"] == {*range(30_000, 30_080), *range(31_000, 31_080), *(36_000 + 1000 * s + i for s in range(3) for i in range(67))}
+    assert not new["train"] & old["train"] and min(new["train"]) > 19_000
+    assert new["test"] == set(range(5000, 5200)) and new["val"] == set(range(900, 930))
+    forget = _offices(ex.plan_forget(["from_v2_0"], "/runs", "/content/lora"))
+    assert forget == {"test": set(range(5200, 5300))}
+    assert {options(s.commands[0]).office_version for s in ex.plan_forget(["from_v2_0"], "/runs", "/content/lora")} == {1}
+    results = Path(ex.__file__).parents[1] / "results"
+    measured = {int(x) for f in results.rglob("*.json") for x in re.findall(r'"scene": "office2?_(\d+)"', f.read_text(encoding="utf-8"))}
+    if not (results / "from_loraB").exists():                             # until this experiment itself has been run
+        assert not measured & {*new["test"], *forget["test"]}
+
+
+def test_quick_continue_has_the_same_stages_and_uses_val_only():
+    for full, quick in ((ex.plan_continue([0], "/r", "/l"), ex.plan_continue([0], "/r", "/l", True)), (ex.plan_forget(["m"], "/r", "/l"), ex.plan_forget(["m"], "/r", "/l", True))):
+        assert [s.name for s in full] == [s.name for s in quick] and "test" not in _offices(quick)
+
+
+def test_both_branches_choose_from_equally_many_samples(tmp_path):
+    for name, n in (("v2", 50), ("v1", 30), ("v2_dagger0", 12), ("v1_dagger0", 20)):
+        (tmp_path / name).mkdir()
+        for k in range(2):
+            (tmp_path / name / f"{k}.jsonl").write_text("".join(json.dumps(dict(name=name, i=2 * i + k)) + "\n" for i in range(n // 2)))
+    sets = lambda v: [str(tmp_path / d / "*.jsonl") for d in (f"v{v}", f"v{v}_dagger0")]
+    (a, pa), (b, pb) = read_matched(sets(2), sets(1)), read_matched(sets(1), sets(2))
+    kinds = lambda x: ["dagger" in s["name"] for s in x]
+    assert kinds(a) == kinds(b) == [False] * 30 + [True] * 12                # so the same random numbers pick the same positions
+    assert [(p["found"], p["used"]) for p in pa] == [(50, 30), (12, 12)] and [(p["found"], p["used"]) for p in pb] == [(30, 30), (20, 12)]
+    assert a == read_matched(sets(2), sets(1))[0] and len({s["i"] for s in a[:30]}) == 30
+    with pytest.raises(ValueError, match="no samples"):
+        read_matched([sets(2)[0]], [str(tmp_path / "missing" / "*.jsonl")])
+    with pytest.raises(ValueError, match="one data set for each"):
+        read_matched(sets(2), sets(1)[:1])
+
+
+def test_continue_goes_on_after_the_machine_was_deleted(tmp_path, monkeypatch):
+    monkeypatch.setattr(ex, "DATA", str(tmp_path / "data"))
+    stages = ex.plan_continue([0], (tmp_path / "runs").as_posix(), "/content/lora")
+    names = lambda: [s.name for s in ex.pending(stages)]
+    assert names() == [s.name for s in stages] and len(stages) == 12
+    for s in stages[:6]:                                                 # everything up to the first of the two models
+        f = Path(s.done)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text('{"failed": []}')
+        if f.name == "train_info.json":
+            (f.parent / "adapter_model.safetensors").write_text("x")
+    assert names()[0] == "from_v1_0"
+    shutil.rmtree(tmp_path / "data")                                      # the images are gone; both versions are needed to cut the samples again
+    assert names()[:5] == ["data_v2", "data_v1", "data_v2_dagger0", "data_v1_dagger0", "from_v1_0"] and "from_v2_0" not in names()
+
+
+def test_time_limit_uses_the_measured_speed(tmp_path, monkeypatch):
+    stages = ex.plan_continue([0], "/runs", "/content/lora")
+    names, planned = [s.name for s in stages], sum(s.minutes for s in stages)
+    assert ex.projected_minutes(stages, {}, names) == pytest.approx(planned) and 3.5 * 60 < planned < 4.5 * 60
+    slow = ex.projected_minutes(stages, {names[0]: 3 * stages[0].minutes}, names[1:])      # robots drive three times slower than planned
+    drives = sum(s.minutes for s in stages if s.adapter)
+    assert slow == pytest.approx(planned + 2 * drives) and slow > 6.5 * 60
+    ran = []
+    monkeypatch.setattr(ex.subprocess, "run", lambda c, **k: ran.append(c) or ex.subprocess.CompletedProcess(c, 0))
+    todo = [ex.Stage("data_a", ("a",), 60, str(tmp_path / "a")), ex.Stage("data_b", ("b",), 60, str(tmp_path / "b"))]
+    (tmp_path / "times.json").write_text(json.dumps({"earlier": 300.0}))     # minutes from before a restart count as well
+    whole = [ex.Stage("earlier", ("e",), 60, "e"), *todo]
+    with pytest.raises(SystemExit, match="FAILED to stay in the time"):
+        ex.run(todo, tmp_path, whole, 6.5)
+    assert not ran
+    ex.run(todo, tmp_path, whole, 0)
+    assert len(ran) == 2 and set(json.loads((tmp_path / "times.json").read_text())) == {"earlier", "data_a", "data_b"}
+
+
+def test_quick_run_notices_a_slow_gpu(tmp_path):
+    full = ex.plan_continue([0], "/runs", "/content/lora")
+    planned = sum(s.minutes for s in full) / 60
+    line = "step {}/12  loss 0.7000  {} min, 1.0 min left\n"
+    (tmp_path / "log_from_v2_0.txt").write_text(line.format(1, 0.5) + line.format(10, 1.5) + line.format(12, round(0.5 + 11 * 0.112, 2)))
+    assert ex.hours_from_quick_run(full, tmp_path) == pytest.approx(planned, rel=0.02)
+    (tmp_path / "log_from_v1_0.txt").write_text(line.format(1, 0.5) + line.format(12, round(0.5 + 11 * 0.5, 2)))
+    assert ex.hours_from_quick_run(full, tmp_path) > 6.5
+    assert ex.minutes_per_training_step("no training here") is None
+
+
+def test_check_finds_technical_faults_only():
+    row = lambda **k: dict(dict(sr=0.0, path_m=4.0, invalid_actions=0, decisions=[dict(step=0, action="STOP()")] * 20), **k)
+    assert ex.technical_faults(dict(failed=[], episodes=[row()] * 3)) == []                # nobody arrives: no technical fault
+    assert "crashed" in ex.technical_faults(dict(failed=[dict(scene=1)], episodes=[row()]))[0]
+    assert "not an action" in ex.technical_faults(dict(failed=[], episodes=[row(invalid_actions=5)]))[0]
+    assert "less than 1 m" in ex.technical_faults(dict(failed=[], episodes=[row(path_m=0.2)] * 3))[0]
+    assert "logged" in ex.technical_faults(dict(failed=[], episodes=[row(decisions=[])]))[0]
+
+
+def test_report_of_the_continued_models(tmp_path):
+    rng = np.random.default_rng(0)
+    for model, p in (("loraB", 0.5), ("from_v2_0", 0.9), ("from_v1_0", 0.5)):
+        for tag in ("full", "val", "old_offices"):
+            d = tmp_path / f"eval_{model}_{tag}"
+            d.mkdir()
+            rows = [dict(scene=f"office2_{k}", sr=float(rng.random() < p)) for k in range(100)]
+            (d / f"metrics_mujoco_{'val' if tag == 'val' else 'test'}_vla.json").write_text(json.dumps(dict(failed=[], episodes=rows)))
+    text = ex.report(tmp_path, [0])
+    assert text.count("after Holm for 3 comparisons") == 3 and "from_v2 full - from_v1 full: +" in text and "val" not in text
+    assert text.count("not corrected") == 2
 
 
 @pytest.mark.slow

@@ -3,6 +3,7 @@
   colab_g1_vln_v2.ipynb          data, training, DAgger, evaluation
   colab_g1_language_eval.ipynb   does the trained LoRA use the instruction? (no training)
   colab_g1_experiments.ipynb     what each part of the training recipe is worth, several seeds (vla_policy/experiments.py)
+  colab_g1_from_loraB.ipynb      continue loraB on version 2 or on version 1 offices (docs/colab_goi3.md)
 
     python -m g1_office_vln_vla.build_notebook
 """
@@ -23,6 +24,7 @@ ROOT = Path(__file__).resolve().parent
 NOTEBOOK = ROOT / "colab_g1_vln_v2.ipynb"
 LANGUAGE_NOTEBOOK = ROOT / "colab_g1_language_eval.ipynb"
 EXPERIMENTS_NOTEBOOK = ROOT / "colab_g1_experiments.ipynb"
+CONTINUE_NOTEBOOK = ROOT / "colab_g1_from_loraB.ipynb"
 SKIP = {"__pycache__", "results", "runs"}
 
 
@@ -390,7 +392,44 @@ sh("for f in $RUNS/eval_*/metrics_mujoco_test_vla.json; do python -m g1_office_v
 print("\\nXong việc: bấm Runtime > Disconnect and delete runtime để ngừng tính tiền.")
 """),
 ]
-NOTEBOOKS = {NOTEBOOK: CELLS, LANGUAGE_NOTEBOOK: LANGUAGE_CELLS, EXPERIMENTS_NOTEBOOK: EXPERIMENT_CELLS}
+CONTINUE_CELLS = [
+    (MD, """
+# Train tiếp từ loraB: văn phòng phiên bản 2 so với phiên bản 1
+
+Hai mô hình cùng bắt đầu từ loraB, train thêm 240 bước với cùng số mẫu và cùng số thứ tự văn phòng. Chỉ khác phiên bản văn phòng. Kế hoạch, quy tắc và giới hạn: `docs/colab_goi3.md`.
+
+| Bước | Phút trên L4 (ước tính) |
+|---|---|
+| Đo loraB trên test 5000–5199 | 31 |
+| Thu dữ liệu: thầy lái và DAgger, hai phiên bản | 86 |
+| Train hai mô hình | 54 |
+| Val 900–929, chỉ để bắt lỗi kỹ thuật | 9 |
+| Đo hai mô hình trên test 5000–5199 | 62 |
+
+Khoảng 4 giờ cho một seed, cộng khoảng 0,5 giờ cài đặt và chạy thử. Chuỗi tự dừng khi tốc độ đo được cho thấy cả seed vượt `MAX_HOURS`.
+Colab ngắt thì chạy lại từ đầu notebook: phần đã xong nằm trên Drive và được bỏ qua, ảnh train được thu lại.
+
+**Notebook không tự trả GPU được.** Xong việc phải bấm **Runtime → Disconnect and delete runtime**, nếu không Colab vẫn trừ tiền.
+"""),
+    *[(k, c.replace("g1_experiments", "g1_from_loraB")) for k, c in EXPERIMENT_CELLS[1:4]],
+    (CODE, """
+#@title 4. Xem các bước và thời gian (chưa chạy gì)
+SEEDS = "0"  #@param {type:"string"}
+MAX_HOURS = 6.5  #@param {type:"number"}
+CMD = f"python -m g1_office_vln_vla.vla_policy.experiments --groups continue --seeds {SEEDS} --baseline {LORA}"
+EXP = CMD + f" --runs $RUNS --max-hours {MAX_HOURS}"
+sh(EXP + " --list")
+"""),
+    *[(k, c.replace('sh(CMD + " --quick --runs /content/quick")', 'sh(CMD + f" --quick --runs /content/quick --max-hours {MAX_HOURS}")').replace("$RUNS/eval_*/", "$RUNS/eval_*_full/"))
+      for k, c in EXPERIMENT_CELLS[5:]],
+    (CODE, """
+#@title 8. (Chỉ khi định thay loraB) Có quên văn phòng phiên bản 1 không? Khoảng 26-41 phút
+MODEL = ""  #@param {type:"string"}
+if MODEL:
+    sh(f"python -m g1_office_vln_vla.vla_policy.experiments --groups forget --models {MODEL} --baseline {LORA} --runs $RUNS")
+"""),
+]
+NOTEBOOKS = {NOTEBOOK: CELLS, LANGUAGE_NOTEBOOK: LANGUAGE_CELLS, EXPERIMENTS_NOTEBOOK: EXPERIMENT_CELLS, CONTINUE_NOTEBOOK: CONTINUE_CELLS}
 
 
 def write(path: Path, source: list) -> None:

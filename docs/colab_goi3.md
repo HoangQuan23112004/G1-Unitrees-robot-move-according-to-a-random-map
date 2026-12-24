@@ -1,6 +1,6 @@
 # Gói ba (đề xuất): train tiếp từ loraB, dữ liệu phiên bản 2 so với phiên bản 1
 
-Soạn trưa 24/12/2026, khi gói hai đang chạy, **trước khi có kết quả của `more_0` và `dagger_0`**. Chưa viết mã, chưa chạy, người dùng chưa duyệt.
+Soạn trưa 24/12/2026, khi gói hai đang chạy, **trước khi có kết quả của `more_0` và `dagger_0`**. Người dùng chọn hướng này chiều 24/12/2026. Mã đã viết, **chưa chạy**, giờ GPU chưa được duyệt.
 
 Kết quả sau đó: `dagger_0` 54%, loraB 61%, p chưa sửa 0,29. Theo quy tắc ở mục "Khi nào làm", gói ba được ưu tiên.
 
@@ -85,7 +85,7 @@ Ba seed trong cùng một phiên: **9,3–13,3 giờ**. Dùng 100 văn phòng te
 - `dagger_0` hơn loraB rõ (p chưa sửa dưới 0,05). Khi đó nên chạy seed 1 và 2 của gói hai trước, vì quy trình train từ đầu trên phiên bản 2 đã đáng theo.
 - Mục tiêu là vượt `follower` (92%). loraB mới đạt 61%, và không có gì cho thấy 240 bước bù được 31 điểm. Mục tiêu đó cần một kế hoạch khác, nhiều dữ liệu và nhiều bước hơn.
 - Trần của nhãn không đạt. Trước khi thuê GPU, cho robot làm đúng theo nhãn trên val ở cả hai phiên bản (`--beta 1.1`, chạy tại máy): SR dưới 95% thì sửa nhãn trước. Đã đo ngày 24/12/2026, 100 văn phòng val mỗi loại: phiên bản 1 đạt 96% [90–98], phiên bản 2 đạt 99% [95–100], nên điều kiện này qua. Cả 5 lượt hỏng đều là robot kẹt tại chỗ (từ giây 0–12 trên 75, không đi xa quá 0,5 m nữa) trong khi lồng an toàn liên tục giảm tốc; nguyên nhân ở [loi_ket_tai_cho.md](loi_ket_tai_cho.md). Đã sửa nhãn cùng ngày; đo lại đạt 98% và 100%. Cả hai nhánh dùng nhãn đã sửa.
-- Lượt chạy thử cho thấy seed 0 vượt 6 giờ: dừng và hỏi lại người dùng.
+- Lượt chạy thử cho thấy seed 0 vượt 6,5 giờ: dừng và hỏi lại người dùng.
 
 Dùng kết quả gói hai để quyết định có làm gói ba hay không thì không phải chỉnh theo test: công thức train đã chốt ở trên, và lần đo cuối dùng văn phòng mới.
 
@@ -96,10 +96,17 @@ Dùng kết quả gói hai để quyết định có làm gói ba hay không th�
 - Hai nhánh không hiệu nghĩa là không thấy khác biệt ở mức 240 bước, không phải là dữ liệu phiên bản 2 vô ích.
 - Trước khi thay loraB bằng nhánh nào, phải đo lại cả ở Habitat, vì hai nhánh không học thêm Habitat và có thể quên. Phần Habitat chưa tính vào giờ ở trên.
 
-## Mã phải viết nếu được duyệt
+## Mã và cách chạy
 
-- `runner.py`: ghi quyết định từng bước của VLA (loại hành động, điểm ảnh, có tìm được đường không, lý do lồng an toàn giảm tốc).
-- `vla_policy/experiments.py`: nhóm `from_loraB`, văn phòng phiên bản 1 hoặc 2 cho từng tập dữ liệu, xuất phát từ một LoRA ngoài thư mục `runs`, số văn phòng test và phần bù chọn được, ba phép so ở trên.
-- `vla_policy/train.py`: tuỳ chọn cắt số mẫu, và ghi số mẫu trước và sau khi cắt vào `train_info.json`.
-- Kiểm nhãn DAgger trước khi train: đếm nhãn bảo quay trong khi robot sát vật và lồng an toàn không cho quay (như văn phòng 917 trong [loi_ket_tai_cho.md](loi_ket_tai_cho.md)).
-- Test cho các phần đó, chạy lại `build_notebook`, chạy thử `--quick` trên val.
+Notebook: `g1_office_vln_vla/colab_g1_from_loraB.ipynb`, kết quả ở `MyDrive/g1_from_loraB`. Kế hoạch từng bước nằm trong `vla_policy/experiments.py` (`plan_continue`), xem mà không chạy gì:
+
+```bash
+python -m g1_office_vln_vla.vla_policy.experiments --groups continue --seeds 0 --baseline <thư mục loraB> --list
+```
+
+- **Số mẫu bằng nhau**: `train.py --match` cắt từng phần về số nhỏ hơn của hai nhánh. `train_info.json` (`parts`) ghi số mẫu trước và sau khi cắt.
+- **Nhãn quay bị chặn** (như văn phòng 917 trong [loi_ket_tai_cho.md](loi_ket_tai_cho.md)): mỗi nhãn quay có ghi `turn_blocked`, và `parts` ghi tổng số. Chỉ để báo cáo, không lọc bỏ mẫu.
+- **Log quyết định của VLA**: `decisions` trong file số liệu ghi hành động, có tìm được đường không, lồng an toàn giữ robot vì lý do gì. Bật hay tắt log cho kết quả y hệt.
+- **Lỗi kỹ thuật trên val** (`--check`): có cảnh hỏng, không có log quyết định, hơn 5% câu trả lời không phải hành động, hoặc quá nửa số robot đi dưới 1 m. Gặp một trong bốn thì chuỗi dừng trước khi động tới văn phòng test.
+- **Giới hạn 6,5 giờ** (chưa kể cài đặt và chạy thử): lượt chạy thử đo tốc độ train; khi chạy thật, trước mỗi bước chuỗi tính lại tổng giờ theo tốc độ đã đo và tự dừng nếu vượt. Thời gian được cộng dồn qua các lần Colab ngắt.
+- Bộ điều khiển không đổi: 19 lượt chạy lại (6 `follower`, 6 mô-đun, 7 làm theo nhãn, có văn phòng 917) khớp từng vị trí với kết quả đã lưu.

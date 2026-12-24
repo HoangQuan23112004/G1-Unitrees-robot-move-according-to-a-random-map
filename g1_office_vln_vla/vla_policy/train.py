@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import collections
-import glob
 import json
 import math
 import random
@@ -20,6 +19,7 @@ import torch
 
 from g1_office_vln_vla.vla_policy.modeling import DEFAULT_MODEL, encode, load_model, load_processor
 from g1_office_vln_vla.vla_policy.pixel_goal import parse_action
+from g1_office_vln_vla.vla_policy.samples import read, read_matched
 
 
 def bucket(sample) -> str:
@@ -27,11 +27,6 @@ def bucket(sample) -> str:
     if a[0] == "GOAL":
         return "GOAL_" + ("L" if a[1] < 350 else "R" if a[1] > 650 else "C")
     return a[0] if a[0] == "STOP" else "TURN_" + ("L" if a[1] > 0 else "R")
-
-
-def read(patterns):
-    files = sorted({f for p in patterns for f in glob.glob(p)})
-    return [json.loads(l) for f in files for l in open(f, encoding="utf-8") if l.strip()]
 
 
 def evaluate(model, proc, samples, batch=8):
@@ -57,6 +52,7 @@ def evaluate(model, proc, samples, batch=8):
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", nargs="+", required=True)
+    ap.add_argument("--match", nargs="+", help="one other data set per --data: each part is cut to the smaller of the two, for a fair comparison of data sets")
     ap.add_argument("--val", nargs="*", default=[])
     ap.add_argument("--out", required=True)
     ap.add_argument("--model", default=DEFAULT_MODEL)
@@ -76,7 +72,7 @@ def main() -> None:
     a = ap.parse_args()
     random.seed(a.seed); torch.manual_seed(a.seed)
 
-    data = read(a.data)
+    data, parts = read_matched(a.data, a.match)
     assert data, f"no samples match {a.data}"
     groups = [bucket(s) for s in data]
     count = collections.Counter(groups)
@@ -155,7 +151,7 @@ def main() -> None:
     out = Path(a.out)
     model.save_pretrained(out)
     info = dict(model=a.model, seed=a.seed, init=a.init, data=a.data,
-                samples=len(data), classes=dict(count), steps=len(log), loss_first=log[0], loss_last=sum(log[-10:]) / len(log[-10:]))
+                samples=len(data), parts=parts, classes=dict(count), steps=len(log), loss_first=log[0], loss_last=sum(log[-10:]) / len(log[-10:]))
     if torch.cuda.is_available():
         info["peak_gb"] = round(torch.cuda.max_memory_allocated() / 2 ** 30, 2)
     val = read(a.val)

@@ -33,6 +33,20 @@ def test_cage_stops_at_wall():
     assert low > 0.25 and pose[0] > 1.0, (pose, low)
 
 
+def test_turning_is_refused_where_the_body_would_touch():
+    m, cage, pose = ScanMapper(CAM), SafetyCage(), np.zeros(3)
+    m.update(box_depth(pose, []), pose)
+    assert cage.turn_rate(m, pose, 1.0) == (cage.cfg.max_wz, True) and cage.turn_rate(m, pose, -1.0) == (-cage.cfg.max_wz, True)
+    r, c = m.world_to_grid(0.12, 0.28)                                     # something beside the front of the body
+    m.bumps[r - 1:r + 2, c - 1:c + 2] = True
+    m._cache = None
+    _, safe = cage.turn_rate(m, pose, 1.0)
+    assert not safe and cage.turn_rate(m, pose, -1.0)[1]                  # away from it is possible
+    assert cage.command(m, pose, None, 1.0)[0] == (0.0, 0.0, 0.0) and cage.command(m, pose, None, 1.0)[1].level == "STOP"
+    soft = SafetyCage(CageConfig(barrier="soft"))                         # without the hard barrier the turn is made at full speed
+    assert soft.turn_rate(m, pose, 1.0) == (soft.cfg.max_wz, False) and soft.command(m, pose, None, 1.0)[0][2] == soft.cfg.max_wz
+
+
 def test_cage_reaches_goal_and_respects_people():
     pose, _ = _drive([], (2.0, 0.0), 40)
     assert np.hypot(pose[0] - 2, pose[1]) < 0.3

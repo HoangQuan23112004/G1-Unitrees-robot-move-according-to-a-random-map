@@ -108,6 +108,15 @@ class SafetyCage:
         ok[..., len(FOOTPRINT):] |= nxt[..., len(FOOTPRINT):] >= 0.0      # people move: keep the distance, not its decay rate
         return ok.all((1, 2))
 
+    def turn_rate(self, mapper, pose: Sequence[float], err: float, dt: float = 0.25) -> Tuple[float, bool]:
+        """(turning speed towards a heading error, certified). Slower turns are tried when the body would touch something."""
+        want = float(np.clip(err / dt, -self.cfg.max_wz, self.cfg.max_wz))
+        for scale in (1.0, 0.5, 0.25) if self.cfg.barrier == "hard" else (1.0,):
+            x = self._rollout(np.asarray(pose, float), np.tile([0.0, 0.0, want * scale], (1, 2, 1)))
+            if self._certified(self._barriers(mapper, x, np.zeros((0, 4)))).all():
+                return want * scale, True
+        return want, False
+
     # ---- control ----------------------------------------------------------------------------------------------------------------
     def command(self, mapper, pose: Sequence[float], waypoint: Optional[XY], face_yaw: Optional[float] = None,
                 dt: float = 0.25, path: Optional[Sequence[XY]] = None) -> Tuple[Tuple[float, float, float], CageReport]:
@@ -121,13 +130,10 @@ class SafetyCage:
 
         if waypoint is None:                                            # view adjustment / final facing
             err = 0.0 if face_yaw is None else (face_yaw - x0[2] + np.pi) % (2 * np.pi) - np.pi
-            for scale in (1.0, 0.5, 0.25):
-                w = float(np.clip(err / dt, -cfg.max_wz, cfg.max_wz)) * scale
-                x = self._rollout(x0, np.tile([0.0, 0.0, w], (1, 2, 1)))
-                safe = bool(self._certified(self._barriers(mapper, x, people[:0])).all())
-                if safe or cfg.barrier != "hard":
-                    self._still_s = 0.0
-                    return (0.0, 0.0, w), CageReport("OK", "turn", clear, human, safe, False, [])
+            w, safe = self.turn_rate(mapper, x0, err, dt)
+            if safe or cfg.barrier != "hard":
+                self._still_s = 0.0
+                return (0.0, 0.0, w), CageReport("OK", "turn", clear, human, safe, False, [])
             return (0.0, 0.0, 0.0), self._report("STOP", "turn blocked", clear, human, False, 0.0, dt, [])
 
         goal = np.asarray(waypoint, float)

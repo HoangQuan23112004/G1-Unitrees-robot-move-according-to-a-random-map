@@ -87,7 +87,7 @@ Ba công tắc trong `runner.run_episode`, mặc định tắt, nên mọi số 
 | Chỉ `back_off`, 8 văn phòng có thể kích hoạt | 6 → 6 | 1 (961) | 1 (926) | | |
 | Chỉ `path`, 200 lượt | đang chạy | | | | |
 
-**Phép thử lệnh sai cho thấy cách sửa có thể gây hại**, dù 3 lượt chưa đủ để kết luận (p = 0,25). Đọc kết quả thì 911 và 927 hết giờ sau khi đi lạc xa hơn; giả thuyết là `path` giúp robot tới được cả những điểm sai mà trước đây vật cản chặn lại. 917 vẫn quanh quẩn một chỗ dù đã lùi 2 lần. Phải xem hai việc này **trước** lần xác nhận. Nếu sửa mã thì khoá lại, đo lại val, rồi mới xác nhận.
+**Phép thử lệnh sai cho thấy cách sửa có thể gây hại**, dù 3 lượt chưa đủ để kết luận (p = 0,25). Đọc kết quả thì 911 và 927 hết giờ sau khi đi lạc xa hơn; giả thuyết là `path` giúp robot tới được cả những điểm sai mà trước đây vật cản chặn lại. 917 vẫn quanh quẩn một chỗ dù đã lùi 2 lần. Cũng có thể chỉ là hết giờ vì lùi tốn thời gian: cả ba lượt đều hết 300 bước, đều có lùi 1–2 lần, và bản không sửa vốn đã cần 253, 259 và 169 bước. Để phân biệt: chạy lại ba lượt với từng cách riêng, và với giới hạn 400 bước cho cả hai bên (chỉ để chẩn đoán). Phải xem hai việc này **trước** lần xác nhận. Nếu sửa mã thì khoá lại, đo lại val, rồi mới xác nhận.
 
 Chưa làm: `path` riêng; `follower`, mô-đun, chuyên gia trên val; vài văn phòng không kích hoạt để chứng minh kết quả giống hệt; lần xác nhận.
 
@@ -100,7 +100,9 @@ Ba cách được thiết kế và chỉnh trên val 900–999, nên số trên 
 - **Cách nào vào lần xác nhận:** cách nào chạy riêng trên val làm hỏng nhiều lượt hơn số lượt nó cứu thì bỏ trước. Các cách còn lại được bật cùng lúc.
 - **Chỉ số chính:** SR khi robot làm theo nhãn, 200 lượt, có sửa so với không sửa, theo cặp từng văn phòng. Báo số lượt hỏng thành đạt, đạt thành hỏng và p McNemar chính xác.
 - **Chỉ số phụ:** số lượt kẹt từ 30 giây, số lượt có va chạm, số bước trung vị ở các lượt cả hai bên cùng đạt. Phép thử lệnh sai ở 40000–40049 (100 lượt) và `follower` ở 40000–40099 (200 lượt), cùng cách báo.
-- **Giữ** nếu cả bốn điều đúng: số lượt đạt thành hỏng không nhiều hơn số lượt hỏng thành đạt, ở cả làm theo nhãn lẫn `follower`; số lượt kẹt giảm; số lượt có va chạm tăng không quá 4 trên 200; không có lỗi phần mềm. Sai một điều thì không đề xuất dùng.
+- **Giữ** nếu cả bốn điều đúng: số lượt đạt thành hỏng không nhiều hơn số lượt hỏng thành đạt, ở cả ba phép thử (làm theo nhãn, lệnh sai, `follower`); số lượt kẹt giảm; số lượt có va chạm tăng không quá 4 trên 200; không có lỗi phần mềm. Sai một điều thì không đề xuất dùng.
+- *Sửa quy ước lúc 17:35 ngày 24/12, sau khi thấy số val và trước khi có số xác nhận:* thêm phép thử lệnh sai vào điều kiện giữ, vì nó gần với lỗi của VLA hơn làm theo nhãn. Sửa đổi này chỉ làm quy ước chặt hơn.
+- Chỉ sửa mã thêm một vòng. Nếu sau đó phép thử lệnh sai trên val vẫn xấu đi thì dừng, giữ `--fixes` tắt, và báo là đã thử mà không đủ tốt.
 - Sau lần này không chỉnh mã nữa. Phải chỉnh thì dùng dải văn phòng mới.
 - Kết quả chỉ nói về bộ điều khiển. Có giúp VLA hay không thì phải đo với VLA.
 - Bật các cách này cho số liệu chính thức nghĩa là đo lại mọi bên, do người dùng quyết.

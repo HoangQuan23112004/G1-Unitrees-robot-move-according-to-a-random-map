@@ -1,6 +1,6 @@
 # Robot kẹt tại chỗ khi làm theo nhãn: chẩn đoán
 
-24/12/2026. **Đã sửa nhãn (cách 1 bên dưới), chưa sửa bộ điều khiển (cách 2 và 3).** Gói hai chạy bản mã f65dfe2, trước khi sửa. Mọi LoRA tới nay đều train bằng nhãn chưa sửa.
+24/12/2026. **Đã sửa nhãn (cách 1 bên dưới). Đã thử sửa bộ điều khiển (`--fixes`) nhưng không qua phép thử lệnh sai, nên ba công tắc vẫn tắt (25/12/2026, xem "Kết luận").** Gói hai chạy bản mã f65dfe2, trước khi sửa. Mọi LoRA tới nay đều train bằng nhãn chưa sửa.
 
 ## Hiện tượng
 
@@ -99,7 +99,7 @@ Ba công tắc trong `runner.run_episode`, mặc định tắt, nên mọi số 
 
 Vậy 911 và 927 chỉ thiếu thời gian. 917 là lượt hỏng thật: robot đứng cạnh tường kính của phòng họp, cửa ở bên phải.
 
-Chưa làm: `follower`, mô-đun, chuyên gia trên val; vài văn phòng không kích hoạt để chứng minh kết quả giống hệt; lần xác nhận.
+Không làm, vì đã dừng: `follower`, mô-đun, chuyên gia trên val; lần xác nhận.
 
 Chạy tiếp (bỏ qua lượt đã xong): `bash runs/goi3_local/back_off/all.sh`. So từng cặp: `python runs/goi3_local/back_off/compare.py <không sửa> <có sửa>`.
 
@@ -112,7 +112,43 @@ Lệnh sai được rút theo văn phòng và số lần robot hỏi lệnh. Cá
 - Đọc kết quả: đạt → hỏng nhiều hơn hỏng → đạt trên 300 cặp thì mã hiện tại không qua, và chỉ còn một vòng sửa. Ngược lại thì đi tiếp tới lần xác nhận.
 - Đây là đo thêm, không tính là vòng sửa mã.
 
-### Quy ước cho lần xác nhận, ghi trước khi chạy
+### Kết luận (25/12/2026): không dùng `--fixes`
+
+Gộp 3 hạt giống lỗi, 300 cặp, mã ad250d1:
+
+| Hạt giống | SR trước → sau | Hỏng → đạt | Đạt → hỏng | Kẹt ≥ 30 giây | Lượt có va chạm |
+|---|---|---|---|---|---|
+| đầu | 98 → 95 | 0 | 3 | 1 → 1 | 3 → 3 |
+| thêm 1 | 99 → 99 | 1 (917 phiên bản 1) | 1 (942 phiên bản 2) | 1 → 0 | 4 → 5 |
+| thêm 2 | 98 → 98 | 1 (901 phiên bản 2) | 1 (943 phiên bản 2) | 0 → 0 | 6 → 6 |
+| **Gộp** | **295 → 292** | **2** | **5** | 2 → 1 | 13 → 14 |
+
+Hiệu SR −1,0 điểm, khoảng tin cậy 95% theo văn phòng [−2,7; 0,3], p McNemar 0,45. Số bước trung vị ở các cặp cả hai bên cùng đạt: 96 → 92. Tỉ lệ lệnh sai ở hai hạt giống thêm: 0,301 và 0,300 (hạt giống đầu không lưu). Tab phản biện tính lại bằng script riêng, khớp.
+
+**Cách đọc: không thấy lợi, có thể hơi hại, chưa phân biệt được với 0.** Theo quy ước đã ghi (đạt → hỏng nhiều hơn hỏng → đạt), mã này không qua.
+
+Xem lại từng bước của 5 lượt hỏng, cả 5 đều hết 300 bước:
+
+| Lượt | Cách làm hỏng | Diễn biến |
+|---|---|---|
+| 917 phiên bản 1 | `path` hoặc `back_off` riêng | Bản đồ thiếu gần hết tấm kính bên trái cửa, vì camera chỉ định vị được kính khi thấy mép dưới của nó. Hai dấu va chạm làm hẹp cửa thật. Bộ tìm đường lúc chọn cửa, lúc chọn lối giả xuyên kính. Không sửa cũng gặp lỗi này: 917 hỏng ở hạt giống thêm 1 khi không sửa |
+| 942 phiên bản 2 | `path` | Lệnh sai đưa robot ra khỏi phòng đích. Quay lại thì có người đứng ở cửa; robot chờ, hoặc đi vòng tới 8 m |
+| 943 phiên bản 2 | `back_off` | Robot đang lách chậm qua cửa hẹp thì bị kéo lùi. Bản không sửa đứng ở đó khoảng 11 giây rồi tự qua |
+| 911 phiên bản 2 | `path` | Chỉ thiếu thời gian (tới đích ở 307 bước, cả ba cách: 331) |
+| 927 phiên bản 2 | `back_off` | Chỉ thiếu thời gian (tới đích ở 310 bước) |
+
+**Không dùng vòng sửa mã cuối.** Điều kiện đặt ra trước khi dò là phải có một nguyên nhân chung trong mã giải thích từ 2 lượt trở lên. Năm lượt này không có. Có thể kéo dài ngưỡng 10 giây của `back_off` để cứu 943, nhưng đó là chỉnh tham số theo một văn phòng, dựa trên chênh lệch chưa khác 0.
+
+Vì vậy:
+
+- `--fixes` giữ trong mã, mặc định tắt. Không chạy lần xác nhận; dải 40000–40099 vẫn chưa ai dùng.
+- Khi robot làm đúng theo nhãn, ba cách có tác dụng trên val (kẹt 5 → 0, SR 198 → 199). Lợi ích đó mất đi khi có lệnh sai, mà VLA thì hay chọn sai.
+- Lợi ích tối đa với VLA vốn nhỏ: ở 4000–4099, loraB kẹt 2/100 lượt, còn phần lớn lượt hỏng là dừng ở phòng sai.
+- Việc đáng làm hơn, chưa thử: cho bản đồ nhớ trọn tấm kính. Nó liên quan tới 917 và 983, nhưng làm đổi ảnh bản đồ, tức đầu vào của mô hình, nên phải làm cùng một lần train lại.
+
+Dữ liệu: `runs/goi3_local/back_off/` (`stress*.json`, `pool.py`, `diagS34-*.json`, `trace3.py`, `mapcheck.py`), chỉ có trên máy.
+
+### Quy ước cho lần xác nhận, ghi trước khi chạy (không chạy, xem kết luận ở trên)
 
 Ba cách được thiết kế và chỉnh trên val 900–999, nên số trên val không phải bằng chứng độc lập. Xác nhận **một lần** trên văn phòng 40000–40099, phiên bản 1 và 2. Dải này thuộc tập train, chưa ai dùng, và nằm ngoài gói ba.
 

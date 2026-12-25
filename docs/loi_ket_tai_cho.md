@@ -16,13 +16,13 @@ Lúc xuất phát mọi giá trị rào chắn h đều dương (vật cản t�
 |---|---|---|
 | 914, 936, 943 | vật cản | Nhãn chỉ ngược hướng đường đi của thầy (lệch 72–136 độ, giá trị giữa). Đường của thầy bắt đầu ở ngoài ảnh rồi vòng lại; `decision_to_label` bỏ đoạn ngoài ảnh và chọn đoạn sau, nhìn thấy được ở phía bên kia vật cản. |
 | 935, 961 | người, đứng cách khoảng 0,85–0,95 m | Người chặn lối, bản đồ không còn đường tới điểm được chọn. |
-| 983 | vật cản | Sau một lần va chạm, dấu va chạm làm khe đi qua chỉ còn 0,32 m tính từ tim robot. Thân robot cần 0,30 m, và robot không lách vào được. |
+| 983 | vật cản | Robot đứng sát tường kính. Camera không thấy mép dưới của tấm kính, nên bản đồ coi kính là lối đi và robot cứ hướng vào đó. *Sửa ngày 25/12: trước đây ghi nguyên nhân là dấu va chạm. Đó không phải nguyên nhân gốc, và khi thử cho dấu hết hạn thì robot va vào kính nhiều hơn.* |
 
 Năm lượt đầu có chung một điểm: khi không tìm được đường tới điểm ảnh, `runner._execute` thay bằng đoạn thẳng tới điểm đó, xuyên qua vật cản. Lồng an toàn chặn đúng, nhưng nhãn và đường thẳng không đổi, nên robot không thoát ra được. Cờ báo kẹt bật 10–18 lần mỗi lượt mà không làm nhãn thay đổi.
 
 Ba nguyên nhân này suy ra từ nhật ký từng bước của mỗi lượt, chưa kiểm bằng cách bỏ từng nguyên nhân rồi chạy lại; riêng lỗi nhãn đã được xác nhận khi sửa nhãn (xem dưới).
 
-Văn phòng 926 khác cả ba: người ở xa (từ 2,4 m), không có va chạm, và lần nào cũng tìm được đường. Robot lắc qua lại trong chỗ hẹp, cách điểm cuối của đường khoảng 0,2–0,4 m, rồi thoát ra và tới đích sau 184 bước. Chưa rõ vì sao.
+Văn phòng 926 khác cả ba: người ở xa (từ 2,4 m), không có va chạm, và lần nào cũng tìm được đường. Robot lắc qua lại trong chỗ hẹp, cách điểm cuối của đường khoảng 0,2–0,4 m, rồi thoát ra và tới đích sau 184 bước. Nguyên nhân tìm ra ngày 25/12: bộ tìm đường đổi qua đổi lại giữa một lối ngắn (6 ô) và một đường vòng (115 ô), vì nó ưu tiên lối rộng dù dài hơn nhiều. Cách `path` bên dưới sửa đúng chỗ này.
 
 ## Ảnh hưởng tới số liệu đã có
 
@@ -85,11 +85,21 @@ Ba công tắc trong `runner.run_episode`, mặc định tắt, nên mọi số 
 | Lệnh sai: 30% các đoạn 5 giây giữ một điểm ảnh ngẫu nhiên, 900–949 (100 lượt), cả ba cách | 98 → 95 | 0 | 3 (917 phiên bản 1; 911 và 927 phiên bản 2) | 1 → 1 | 3 → 3 |
 | Chỉ `aside`, 2 văn phòng có thể kích hoạt | 2 → 2 | 0 | 0 | | |
 | Chỉ `back_off`, 8 văn phòng có thể kích hoạt | 6 → 6 | 1 (961) | 1 (926) | | |
-| Chỉ `path`, 200 lượt | đang chạy | | | | |
+| Chỉ `path`, làm theo nhãn, 200 lượt | 198 → 199 | 1 (961) | 0 | 5 → 2 (còn 917 và 983) | 8 → 8 |
 
 **Phép thử lệnh sai cho thấy cách sửa có thể gây hại**, dù 3 lượt chưa đủ để kết luận (p = 0,25). Đọc kết quả thì 911 và 927 hết giờ sau khi đi lạc xa hơn; giả thuyết là `path` giúp robot tới được cả những điểm sai mà trước đây vật cản chặn lại. 917 vẫn quanh quẩn một chỗ dù đã lùi 2 lần. Cũng có thể chỉ là hết giờ vì lùi tốn thời gian: cả ba lượt đều hết 300 bước, đều có lùi 1–2 lần, và bản không sửa vốn đã cần 253, 259 và 169 bước. Để phân biệt: chạy lại ba lượt với từng cách riêng, và với giới hạn 400 bước cho cả hai bên (chỉ để chẩn đoán). Phải xem hai việc này **trước** lần xác nhận. Nếu sửa mã thì khoá lại, đo lại val, rồi mới xác nhận.
 
-Chưa làm: `path` riêng; `follower`, mô-đun, chuyên gia trên val; vài văn phòng không kích hoạt để chứng minh kết quả giống hệt; lần xác nhận.
+Đã chẩn đoán với giới hạn 400 bước (25/12; ô ghi số bước khi tới đích):
+
+| Lượt | Không sửa | `path` | `aside` | `back_off` | Cả ba |
+|---|---|---|---|---|---|
+| 917 phiên bản 1 | 169 | hỏng | 169 | hỏng | hỏng |
+| 911 phiên bản 2 | 259 | 307 | 259 | 286 | 331 |
+| 927 phiên bản 2 | 253 | 229 | 253 | 310 | 310 |
+
+Vậy 911 và 927 chỉ thiếu thời gian. 917 là lượt hỏng thật: robot đứng cạnh tường kính của phòng họp, cửa ở bên phải.
+
+Chưa làm: `follower`, mô-đun, chuyên gia trên val; vài văn phòng không kích hoạt để chứng minh kết quả giống hệt; lần xác nhận.
 
 Chạy tiếp (bỏ qua lượt đã xong): `bash runs/goi3_local/back_off/all.sh`. So từng cặp: `python runs/goi3_local/back_off/compare.py <không sửa> <có sửa>`.
 

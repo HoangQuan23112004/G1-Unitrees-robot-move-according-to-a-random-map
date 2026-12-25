@@ -93,6 +93,15 @@ Chưa làm: `path` riêng; `follower`, mô-đun, chuyên gia trên val; vài vă
 
 Chạy tiếp (bỏ qua lượt đã xong): `bash runs/goi3_local/back_off/all.sh`. So từng cặp: `python runs/goi3_local/back_off/compare.py <không sửa> <có sửa>`.
 
+### Đo thêm phép thử lệnh sai, ghi trước khi chạy (25/12, 9:25)
+
+Lệnh sai được rút theo văn phòng và số lần robot hỏi lệnh. Cách sửa làm đổi số lần hỏi, nên sau khi hai bên đi khác nhau thì chúng gặp lệnh sai ở những chỗ khác nhau. Một phần của kết quả 98 → 95 vì vậy là may rủi.
+
+- Chạy thêm 2 hạt giống lỗi trên cùng 100 lượt val (900–949, hai phiên bản), không sửa và cả ba cách, mã ad250d1. Lưu số lệnh sai và số lần hỏi của mỗi lượt.
+- Gộp cả 3 hạt giống, kể cả bộ đã có: 300 cặp. Báo số lượt đạt → hỏng và hỏng → đạt; khoảng tin cậy 95% của hiệu SR lấy mẫu lại theo văn phòng (số 900–949, gồm cả hai phiên bản), không theo lượt.
+- Đọc kết quả: đạt → hỏng nhiều hơn hỏng → đạt trên 300 cặp thì mã hiện tại không qua, và chỉ còn một vòng sửa. Ngược lại thì đi tiếp tới lần xác nhận.
+- Đây là đo thêm, không tính là vòng sửa mã.
+
 ### Quy ước cho lần xác nhận, ghi trước khi chạy
 
 Ba cách được thiết kế và chỉnh trên val 900–999, nên số trên val không phải bằng chứng độc lập. Xác nhận **một lần** trên văn phòng 40000–40099, phiên bản 1 và 2. Dải này thuộc tập train, chưa ai dùng, và nằm ngoài gói ba.
